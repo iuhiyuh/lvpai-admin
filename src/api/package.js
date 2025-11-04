@@ -1,0 +1,70 @@
+/**
+ * 套系管理 API
+ */
+import { callCloudFunction } from './cloudFunction'
+
+/**
+ * 获取套系列表
+ */
+export const getPackages = (params = {}) => {
+  const { category, theme, sort, page = 1, pageSize = 20, cityId } = params
+  return callCloudFunction('getPackages', {
+    category,
+    theme,
+    sort,
+    page,
+    pageSize,
+    cityId
+  })
+}
+
+/**
+ * 获取套系详情
+ */
+export const getPackageDetail = (packageId) => {
+  return callCloudFunction('getPackages', {
+    packageId
+  })
+}
+
+/**
+ * 获取主题列表
+ */
+export const getThemes = (cityId = null) => {
+  return callCloudFunction('getPackages', {
+    action: 'getThemes',
+    cityId
+  })
+}
+
+/**
+ * 获取分类列表
+ */
+export const getCategories = (cityId = null) => {
+  return callCloudFunction('getPackages', {
+    action: 'getCategories',
+    cityId
+  })
+}
+
+/**
+ * 更新套系信息
+ */
+export const updatePackage = (packageId, packageData) => {
+  return callCloudFunction('adminTools', {
+    action: 'updatePackage',
+    packageId,
+    packageData
+  })
+}
+
+/**
+ * 删除套系
+ */
+export const deletePackage = (packageId) => {
+  return callCloudFunction('adminTools', {
+    action: 'deletePackage',
+    packageId
+  })
+}
+

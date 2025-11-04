@@ -1,0 +1,389 @@
+<template>
+  <div class="orders-page">
+    <div class="page-header flex-between">
+      <h2>订单管理</h2>
+      <el-button type="primary" @click="handleRefresh">
+        <el-icon><Refresh /></el-icon> 刷新
+      </el-button>
+    </div>
+
+    <!-- 筛选栏 -->
+    <el-card class="search-card">
+      <el-form :inline="true">
+        <el-form-item label="用户OpenID">
+          <el-input 
+            v-model="searchOpenid" 
+            placeholder="输入用户OpenID" 
+            clearable 
+            style="width: 200px;"
+          />
+        </el-form-item>
+        <el-form-item label="订单类型">
+          <el-select v-model="selectedOrderType" placeholder="全部类型" clearable style="width: 130px;">
+            <el-option label="套系订单" value="package" />
+            <el-option label="即时生成" value="instant" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="订单状态">
+          <el-select v-model="selectedStatus" placeholder="全部状态" clearable style="width: 120px;">
+            <el-option label="待处理" value="pending" />
+            <el-option label="制作中" value="processing" />
+            <el-option label="已完成" value="completed" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="支付状态">
+          <el-select v-model="selectedPaymentStatus" placeholder="全部状态" clearable style="width: 120px;">
+            <el-option label="未支付" value="unpaid" />
+            <el-option label="已支付" value="paid" />
+            <el-option label="退款中" value="refunding" />
+            <el-option label="已退款" value="refunded" />
+          </el-select>
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" @click="handleSearch">搜索</el-button>
+          <el-button @click="handleReset">重置</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <!-- 订单列表 -->
+    <el-card style="margin-top: 20px;">
+      <el-table :data="orderList" v-loading="loading" stripe>
+        <el-table-column prop="_id" label="订单ID" width="180" />
+        
+        <el-table-column label="用户信息" width="180">
+          <template #default="{ row }">
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <div style="font-size: 12px; color: #606266;">
+                {{ row._openid?.substring(0, 12) }}...
+              </div>
+              <el-button 
+                size="small" 
+                text 
+                type="primary"
+                @click="copyAndSearch(row._openid)"
+                style="padding: 0; height: auto;"
+              >
+                复制并筛选
+              </el-button>
+            </div>
+          </template>
+        </el-table-column>
+        
+        <el-table-column label="订单类型" width="120" align="center">
+          <template #default="{ row }">
+            <el-tag v-if="row.orderType === 'instant'" type="warning">即时生成</el-tag>
+            <el-tag v-else type="primary">套系订单</el-tag>
+          </template>
+        </el-table-column>
+        
+        <el-table-column label="套系信息" width="220">
+          <template #default="{ row }">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <el-image
+                :src="row.packageImage"
+                style="width: 50px; height: 60px; border-radius: 4px;"
+                fit="cover"
+              />
+              <div style="flex: 1; min-width: 0;">
+                <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                  {{ row.packageName }}
+                </div>
+                <div v-if="row.packageId" style="font-size: 12px; color: #909399; overflow: hidden; text-overflow: ellipsis;">
+                  ID: {{ row.packageId }}
+                </div>
+              </div>
+            </div>
+          </template>
+        </el-table-column>
+        
+        <el-table-column label="价格" align="right">
+          <template #default="{ row }">
+            <div>
+              <div v-if="row.discountAmount > 0" style="text-decoration: line-through; color: #909399; font-size: 12px;">
+                {{ formatMoney(row.price) }}
+              </div>
+              <div style="font-weight: bold; color: #f56c6c;">
+                {{ formatMoney(row.finalPrice) }}
+              </div>
+            </div>
+          </template>
+        </el-table-column>
+        
+        <el-table-column label="订单状态" align="center">
+          <template #default="{ row }">
+            <el-tag :type="ORDER_STATUS[row.status]?.type || 'info'">
+              {{ ORDER_STATUS[row.status]?.text || row.status }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        
+        <el-table-column label="支付状态" align="center">
+          <template #default="{ row }">
+            <el-tag :type="PAYMENT_STATUS[row.paymentStatus]?.type || 'info'">
+              {{ PAYMENT_STATUS[row.paymentStatus]?.text || row.paymentStatus }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        
+        <el-table-column prop="paymentMethod" label="支付方式" align="center">
+          <template #default="{ row }">
+            {{ row.paymentMethod === 'wechat' ? '微信支付' : '余额支付' }}
+          </template>
+        </el-table-column>
+        
+        <el-table-column prop="createTime" label="创建时间">
+          <template #default="{ row }">
+            {{ formatDate(row.createTime) }}
+          </template>
+        </el-table-column>
+        
+        <el-table-column label="操作" width="200" fixed="right">
+          <template #default="{ row }">
+            <el-button size="small" @click="handleViewDetail(row)">详情</el-button>
+            <el-dropdown trigger="click" @command="(cmd) => handleCommand(cmd, row)">
+              <el-button size="small" type="primary">
+                更多<el-icon class="el-icon--right"><arrow-down /></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="processing" v-if="row.status === 'pending'">
+                    标记为制作中
+                  </el-dropdown-item>
+                  <el-dropdown-item command="completed" v-if="row.status === 'processing'">
+                    标记为已完成
+                  </el-dropdown-item>
+                  <el-dropdown-item command="refund" v-if="row.paymentStatus === 'paid'" divided>
+                    申请退款
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <!-- 订单详情对话框 -->
+    <el-dialog v-model="detailDialog.visible" title="订单详情" width="700px">
+      <el-descriptions :column="2" border v-if="detailDialog.data">
+        <el-descriptions-item label="订单ID">{{ detailDialog.data._id }}</el-descriptions-item>
+        <el-descriptions-item label="套系名称">{{ detailDialog.data.packageName }}</el-descriptions-item>
+        <el-descriptions-item label="原价">{{ formatMoney(detailDialog.data.price) }}</el-descriptions-item>
+        <el-descriptions-item label="折扣金额">{{ formatMoney(detailDialog.data.discountAmount) }}</el-descriptions-item>
+        <el-descriptions-item label="实付金额">
+          <span style="font-weight: bold; color: #f56c6c;">{{ formatMoney(detailDialog.data.finalPrice) }}</span>
+        </el-descriptions-item>
+        <el-descriptions-item label="支付方式">
+          {{ detailDialog.data.paymentMethod === 'wechat' ? '微信支付' : '余额支付' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="订单状态">
+          <el-tag :type="ORDER_STATUS[detailDialog.data.status]?.type">
+            {{ ORDER_STATUS[detailDialog.data.status]?.text }}
+          </el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="支付状态">
+          <el-tag :type="PAYMENT_STATUS[detailDialog.data.paymentStatus]?.type">
+            {{ PAYMENT_STATUS[detailDialog.data.paymentStatus]?.text }}
+          </el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="创建时间" :span="2">
+          {{ formatDate(detailDialog.data.createTime) }}
+        </el-descriptions-item>
+        <el-descriptions-item label="用户上传照片" :span="2">
+          <el-image
+            v-if="detailDialog.data.userPhotos?.front"
+            :src="detailDialog.data.userPhotos.front"
+            style="width: 100px; height: 120px;"
+            fit="cover"
+          />
+        </el-descriptions-item>
+      </el-descriptions>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { getOrders, updateOrderStatus, markAsCompleted, refundOrder } from '@/api/order'
+import { formatMoney, formatDate } from '@/utils/format'
+import { ORDER_STATUS, PAYMENT_STATUS } from '@/config'
+
+const loading = ref(false)
+const orderList = ref([])
+const searchOpenid = ref('')
+const selectedOrderType = ref('')
+const selectedStatus = ref('')
+const selectedPaymentStatus = ref('')
+
+const detailDialog = reactive({
+  visible: false,
+  data: null
+})
+
+// 加载订单列表
+const loadOrders = async () => {
+  loading.value = true
+  try {
+    const filters = {}
+    
+    // 用户OpenID筛选
+    if (searchOpenid.value) {
+      filters.openid = searchOpenid.value.trim()
+    }
+    
+    // 订单类型筛选
+    if (selectedOrderType.value) {
+      filters.orderType = selectedOrderType.value
+    }
+    
+    // 订单状态筛选
+    if (selectedStatus.value) {
+      filters.status = selectedStatus.value
+    }
+    
+    // 支付状态筛选
+    if (selectedPaymentStatus.value) {
+      filters.paymentStatus = selectedPaymentStatus.value
+    }
+    
+    const res = await getOrders(filters)
+    if (res.success) {
+      orderList.value = res.data || []
+    } else {
+      ElMessage.error(res.message || '加载失败')
+    }
+  } catch (err) {
+    ElMessage.error('网络请求失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+// 搜索
+const handleSearch = () => {
+  loadOrders()
+}
+
+// 重置
+const handleReset = () => {
+  searchOpenid.value = ''
+  selectedOrderType.value = ''
+  selectedStatus.value = ''
+  selectedPaymentStatus.value = ''
+  loadOrders()
+}
+
+// 刷新
+const handleRefresh = () => {
+  loadOrders()
+}
+
+// 复制并筛选
+const copyAndSearch = (openid) => {
+  // 复制到剪贴板
+  navigator.clipboard.writeText(openid).then(() => {
+    ElMessage.success('OpenID已复制')
+  }).catch(() => {
+    // 降级方案
+    const textarea = document.createElement('textarea')
+    textarea.value = openid
+    document.body.appendChild(textarea)
+    textarea.select()
+    document.execCommand('copy')
+    document.body.removeChild(textarea)
+    ElMessage.success('OpenID已复制')
+  })
+  
+  // 设置搜索条件并查询
+  searchOpenid.value = openid
+  loadOrders()
+}
+
+// 查看详情
+const handleViewDetail = (row) => {
+  detailDialog.data = row
+  detailDialog.visible = true
+}
+
+// 处理命令
+const handleCommand = async (command, row) => {
+  if (command === 'processing') {
+    await updateStatus(row._id, 'processing', '制作中')
+  } else if (command === 'completed') {
+    await markComplete(row._id)
+  } else if (command === 'refund') {
+    await handleRefund(row)
+  }
+}
+
+// 更新状态
+const updateStatus = async (orderId, status, statusText) => {
+  try {
+    const res = await updateOrderStatus(orderId, status)
+    if (res.success) {
+      ElMessage.success(`订单已标记为${statusText}`)
+      loadOrders()
+    } else {
+      ElMessage.error(res.message || '操作失败')
+    }
+  } catch (err) {
+    ElMessage.error('网络请求失败')
+  }
+}
+
+// 标记完成
+const markComplete = async (orderId) => {
+  try {
+    const res = await markAsCompleted(orderId)
+    if (res.success) {
+      ElMessage.success('订单已完成')
+      loadOrders()
+    } else {
+      ElMessage.error(res.message || '操作失败')
+    }
+  } catch (err) {
+    ElMessage.error('网络请求失败')
+  }
+}
+
+// 退款
+const handleRefund = (row) => {
+  ElMessageBox.confirm(
+    `确定要为订单 ${row._id} 退款吗？退款金额：${formatMoney(row.finalPrice)}`,
+    '确认退款',
+    {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    }
+  ).then(async () => {
+    try {
+      const res = await refundOrder(item._id, '管理员操作退款')
+      if (res.success) {
+        ElMessage.success(res.data?.message || '退款成功')
+        loadOrders()
+      } else {
+        ElMessage.error(res.message || '退款失败')
+      }
+    } catch (err) {
+      console.error('退款失败:', err)
+      ElMessage.error('退款失败')
+    }
+  }).catch(() => {
+    // 取消退款
+  })
+}
+
+onMounted(() => {
+  loadOrders()
+})
+</script>
+
+<style scoped>
+.search-card {
+  margin-bottom: 20px;
+}
+</style>
+
