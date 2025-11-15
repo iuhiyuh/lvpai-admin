@@ -126,6 +126,22 @@
           </template>
         </el-table-column>
         
+        <el-table-column label="退款状态" align="center" width="120">
+          <template #default="{ row }">
+            <el-tag 
+              v-if="row.refundStatus && row.refundStatus !== 'none' && row.refundStatus !== ''"
+              :type="REFUND_STATUS[row.refundStatus]?.type || 'info'"
+              size="small"
+            >
+              {{ REFUND_STATUS[row.refundStatus]?.text || row.refundStatus }}
+            </el-tag>
+            <span v-else style="color: #909399; font-size: 12px;">-</span>
+            <div v-if="row.refundAmount > 0" style="margin-top: 4px; font-size: 12px; color: #f56c6c;">
+              已退¥{{ formatMoney(row.refundAmount) }}
+            </div>
+          </template>
+        </el-table-column>
+        
         <el-table-column prop="paymentMethod" label="支付方式" align="center">
           <template #default="{ row }">
             {{ row.paymentMethod === 'wechat' ? '微信支付' : '余额支付' }}
@@ -187,6 +203,20 @@
             {{ PAYMENT_STATUS[detailDialog.data.paymentStatus]?.text }}
           </el-tag>
         </el-descriptions-item>
+        <el-descriptions-item label="退款状态" v-if="detailDialog.data.refundStatus && detailDialog.data.refundStatus !== 'none' && detailDialog.data.refundStatus !== ''">
+          <el-tag :type="REFUND_STATUS[detailDialog.data.refundStatus]?.type || 'info'">
+            {{ REFUND_STATUS[detailDialog.data.refundStatus]?.text || detailDialog.data.refundStatus }}
+          </el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="退款金额" v-if="detailDialog.data.refundAmount > 0">
+          <span style="font-weight: bold; color: #f56c6c;">{{ formatMoney(detailDialog.data.refundAmount) }}</span>
+        </el-descriptions-item>
+        <el-descriptions-item label="退款时间" v-if="detailDialog.data.refundTime" :span="2">
+          {{ formatDate(detailDialog.data.refundTime) }}
+        </el-descriptions-item>
+        <el-descriptions-item label="退款原因" v-if="detailDialog.data.refundReason" :span="2">
+          {{ detailDialog.data.refundReason }}
+        </el-descriptions-item>
         <el-descriptions-item label="创建时间" :span="2">
           {{ formatDate(detailDialog.data.createTime) }}
         </el-descriptions-item>
@@ -208,7 +238,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getOrders, updateOrderStatus, markAsCompleted, refundOrder } from '@/api/order'
 import { formatMoney, formatDate } from '@/utils/format'
-import { ORDER_STATUS, PAYMENT_STATUS } from '@/config'
+import { ORDER_STATUS, PAYMENT_STATUS, REFUND_STATUS } from '@/config'
 
 const loading = ref(false)
 const orderList = ref([])

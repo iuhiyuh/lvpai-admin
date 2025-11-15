@@ -88,6 +88,12 @@ const routes = [
         meta: { title: 'AI生成配置', icon: 'MagicStick' }
       },
       {
+        path: 'storage-cleaner',
+        name: 'StorageCleaner',
+        component: () => import('@/views/Maintenance/StorageCleaner.vue'),
+        meta: { title: '云存储清理', icon: 'Delete' }
+      },
+      {
         path: 'settings',
         name: 'Settings',
         component: () => import('@/views/Settings/index.vue'),

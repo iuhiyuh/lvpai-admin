@@ -81,6 +81,7 @@ const menuItems = [
   { path: '/price-config', title: '价格配置', icon: 'Money' },
   { path: '/finance', title: '财务统计', icon: 'Coin' },
   { path: '/ai-config', title: 'AI生成配置', icon: 'MagicStick' },
+  { path: '/storage-cleaner', title: '云存储清理', icon: 'Delete' },
   { path: '/settings', title: '系统设置', icon: 'Setting' }
 ]
 

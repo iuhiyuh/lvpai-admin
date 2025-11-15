@@ -249,7 +249,23 @@
           <el-input-number
             v-else-if="param.type === 'number'"
             v-model="testDialog.form[param.key]"
+            :min="param.min || 0"
+            :max="param.max || 100"
           />
+          
+          <!-- 选择器 -->
+          <el-select
+            v-else-if="param.type === 'select'"
+            v-model="testDialog.form[param.key]"
+            style="width: 300px;"
+          >
+            <el-option
+              v-for="(opt, idx) in param.options"
+              :key="typeof opt === 'string' ? opt : opt.value"
+              :label="typeof opt === 'string' ? opt : opt.label"
+              :value="typeof opt === 'string' ? opt : opt.value"
+            />
+          </el-select>
           
           <!-- 开关 -->
           <el-switch

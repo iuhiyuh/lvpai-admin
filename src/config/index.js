@@ -32,6 +32,19 @@ export const PAYMENT_STATUS = {
   refunded: { text: '已退款', type: 'danger' }
 }
 
+// 退款状态映射
+export const REFUND_STATUS = {
+  none: { text: '无退款', type: 'info' },
+  partial: { text: '部分退款', type: 'warning' },
+  full: { text: '全额退款', type: 'danger' },
+  processing: { text: '退款处理中', type: 'warning' },
+  failed: { text: '退款失败', type: 'danger' },
+  refunded: { text: '已退款', type: 'danger' },
+  auto_refund: { text: '自动退款', type: 'danger' },
+  auto_partial_refund: { text: '自动部分退款', type: 'warning' },
+  refunding: { text: '退款中', type: 'warning' }
+}
+
 // 优惠券状态映射
 export const COUPON_STATUS = {
   unused: { text: '未使用', type: 'success' },
