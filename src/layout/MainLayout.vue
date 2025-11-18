@@ -3,7 +3,7 @@
     <!-- 侧边栏 -->
     <el-aside width="220px" class="sidebar">
       <div class="logo">
-        <h2>🎨 旅拍AI写真</h2>
+        <h2>🎨 宠爱时刻 · 宠物AI写真馆</h2>
         <p>管理后台</p>
       </div>
       

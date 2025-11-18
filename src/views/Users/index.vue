@@ -342,7 +342,7 @@
               <el-table-column prop="couponName" label="优惠券名称" />
               <el-table-column prop="discountValue" label="折扣" width="120">
                 <template #default="{ row }">
-                  {{ row.discountType === 'percentage' ? (row.discountValue * 10 + '折') : formatMoney(row.discountValue) }}
+                  {{ formatDiscountValue(row) }}
                 </template>
               </el-table-column>
               <el-table-column prop="status" label="状态" width="100">
@@ -496,6 +496,23 @@ const handleViewDetail = (row) => {
 // 获取显示的昵称（优先显示自定义昵称）
 const getDisplayNickname = (user) => {
   return user.customNickname || user.nickname || '微信用户'
+}
+
+// 格式化折扣值显示（兼容旧数据格式）
+const formatDiscountValue = (row) => {
+  if (row.discountType === 'percentage') {
+    // 兼容处理：如果 discountValue < 0.5，说明是旧数据格式（表示优惠比例）
+    // 如果 discountValue >= 0.5，说明是新数据格式（直接表示折扣比例）
+    let discount;
+    if (row.discountValue < 0.5) {
+      discount = (1 - row.discountValue) * 10; // 旧格式转换
+    } else {
+      discount = row.discountValue * 10; // 新格式
+    }
+    return discount.toFixed(1) + '折';
+  } else {
+    return formatMoney(row.discountValue);
+  }
 }
 
 // 获取显示的头像（优先显示自定义头像）

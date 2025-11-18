@@ -61,7 +61,7 @@
         
         <el-table-column label="折扣值" align="center">
           <template #default="{ row }">
-            {{ row.discountType === 'percentage' ? (row.discountValue * 10 + '折') : formatMoney(row.discountValue) }}
+            {{ formatDiscountValue(row) }}
           </template>
         </el-table-column>
         
@@ -158,7 +158,7 @@
             :step="createDialog.form.discountType === 'percentage' ? 0.1 : 1"
           />
           <span style="margin-left: 10px; color: #909399;">
-            {{ createDialog.form.discountType === 'percentage' ? '(0.1=9折, 0.2=8折)' : '(元)' }}
+            {{ createDialog.form.discountType === 'percentage' ? '(0.8=8折, 0.9=9折)' : '(元)' }}
           </span>
         </el-form-item>
         
@@ -389,7 +389,7 @@ const createDialog = reactive({
   form: {
     name: '',
     discountType: 'percentage',
-    discountValue: 0.1,
+    discountValue: 0.9,
     minAmount: 0,
     maxDiscount: 0,
     expireTime: null,
@@ -467,7 +467,7 @@ const handleCreate = () => {
   createDialog.form = {
     name: '',
     discountType: 'percentage',
-    discountValue: 0.1,
+    discountValue: 0.9,
     minAmount: 0,
     maxDiscount: 0,
     expireTime: null,
@@ -722,6 +722,23 @@ const handleDeleteUserCoupon = (row) => {
 }
 
 // 复制到剪贴板
+// 格式化折扣值显示（兼容旧数据格式）
+const formatDiscountValue = (row) => {
+  if (row.discountType === 'percentage') {
+    // 兼容处理：如果 discountValue < 0.5，说明是旧数据格式（表示优惠比例）
+    // 如果 discountValue >= 0.5，说明是新数据格式（直接表示折扣比例）
+    let discount;
+    if (row.discountValue < 0.5) {
+      discount = (1 - row.discountValue) * 10; // 旧格式转换
+    } else {
+      discount = row.discountValue * 10; // 新格式
+    }
+    return discount.toFixed(1) + '折';
+  } else {
+    return formatMoney(row.discountValue);
+  }
+}
+
 const copyToClipboard = (text) => {
   navigator.clipboard.writeText(text).then(() => {
     ElMessage.success('已复制到剪贴板')

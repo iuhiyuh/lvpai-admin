@@ -111,7 +111,7 @@ const router = createRouter({
 // 路由守卫
 router.beforeEach((to, from, next) => {
   // 设置页面标题
-  document.title = to.meta.title ? `${to.meta.title} - 旅拍AI写真管理后台` : '旅拍AI写真管理后台'
+  document.title = to.meta.title ? `${to.meta.title} - 宠爱时刻 · 宠物AI写真馆管理后台` : '宠爱时刻 · 宠物AI写真馆管理后台'
   
   // 登录验证
   const token = localStorage.getItem('admin_token')

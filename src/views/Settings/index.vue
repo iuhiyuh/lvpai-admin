@@ -233,7 +233,7 @@ const activeTab = ref('basic')
 const fixingOrderPhotos = ref(false)
 
 const basicSettings = reactive({
-  appName: '旅拍AI写真',
+  appName: '宠爱时刻 · 宠物AI写真馆',
   servicePhone: '400-888-8888',
   serviceWechat: 'lvpai_service',
   companyName: 'XX科技有限公司',

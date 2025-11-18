@@ -1,7 +1,7 @@
 {
   "name": "lvpai-admin",
   "version": "1.0.0",
-  "description": "旅拍AI写真 - 后台管理系统",
+  "description": "宠爱时刻 · 宠物AI写真馆 - 后台管理系统",
   "type": "module",
   "scripts": {
     "dev": "vite",
