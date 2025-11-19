@@ -1,13 +1,13 @@
 <template>
   <div class="scenic-areas-page">
     <div class="page-header flex-between">
-      <h2>景区管理</h2>
+      <h2>场景管理</h2>
       <el-button type="primary" @click="handleAdd">
-        <el-icon><Plus /></el-icon> 添加景区
+        <el-icon><Plus /></el-icon> 添加场景
       </el-button>
     </div>
 
-    <!-- 景区列表 -->
+    <!-- 场景列表 -->
     <el-row :gutter="20">
       <el-col :span="8" v-for="area in scenicAreas" :key="area._id">
         <el-card class="scenic-card">
@@ -67,18 +67,18 @@
     <!-- 编辑/添加对话框 -->
     <el-dialog
       v-model="editDialog.visible"
-      :title="editDialog.isEdit ? '编辑景区' : '添加景区'"
+      :title="editDialog.isEdit ? '编辑场景' : '添加场景'"
       width="800px"
     >
       <el-form :model="editDialog.form" label-width="120px">
         <el-row :gutter="20">
           <el-col :span="12">
-            <el-form-item label="景区ID" required>
+            <el-form-item label="场景ID" required>
               <el-input v-model="editDialog.form._id" :disabled="editDialog.isEdit" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="景区名称" required>
+            <el-form-item label="场景名称" required>
               <el-input v-model="editDialog.form.name" />
             </el-form-item>
           </el-col>
@@ -118,7 +118,8 @@
           />
         </el-form-item>
 
-        <el-row :gutter="20">
+        <!-- 移除经纬度输入，因为是虚拟场景 -->
+        <!-- <el-row :gutter="20">
           <el-col :span="12">
             <el-form-item label="纬度">
               <el-input-number v-model="editDialog.form.location.latitude" :precision="6" style="width: 100%;" />
@@ -129,7 +130,7 @@
               <el-input-number v-model="editDialog.form.location.longitude" :precision="6" style="width: 100%;" />
             </el-form-item>
           </el-col>
-        </el-row>
+        </el-row> -->
 
         <el-form-item label="封面图片">
           <ImageUpload v-model="editDialog.form.coverImageArray" :limit="1" />
@@ -230,7 +231,7 @@ const editDialog = reactive({
   }
 })
 
-// 加载景区列表
+// 加载场景列表
 const loadScenicAreas = async () => {
   try {
     const res = await getScenicAreas()
@@ -244,7 +245,7 @@ const loadScenicAreas = async () => {
   }
 }
 
-// 添加景区
+// 添加场景
 const handleAdd = () => {
   editDialog.form = {
     _id: '',
@@ -253,10 +254,10 @@ const handleAdd = () => {
     icon: '🏛️',
     tag: '',
     color: '#B8860B',
-    location: {
-      latitude: 0,
-      longitude: 0
-    },
+    // location: {
+    //   latitude: 0,
+    //   longitude: 0
+    // },
     coverImageArray: [],
     coverImage: '',
     bannerImages: [],
@@ -280,16 +281,15 @@ const handleView = (area) => {
       <p><strong>描述:</strong> ${area.description}</p>
       <p><strong>套系数:</strong> ${area.packageCount}</p>
       <p><strong>使用次数:</strong> ${formatNumber(area.usageCount)}</p>
-      <p><strong>坐标:</strong> ${area.location.latitude}, ${area.location.longitude}</p>
     </div>`,
-    '景区详情',
+    '场景详情',
     {
       dangerouslyUseHTMLString: true
     }
   )
 }
 
-// 编辑景区
+// 编辑场景
 const handleEdit = (area) => {
   editDialog.form = {
     ...area,
@@ -330,7 +330,7 @@ const confirmEdit = async () => {
       ElMessage.error(res.message || '操作失败')
     }
   } catch (err) {
-    console.error('保存景区失败:', err)
+    console.error('保存场景失败:', err)
     ElMessage.error('操作失败')
   } finally {
     editDialog.loading = false

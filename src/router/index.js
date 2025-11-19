@@ -49,7 +49,7 @@ const routes = [
         path: 'scenic-areas',
         name: 'ScenicAreas',
         component: () => import('@/views/ScenicAreas/index.vue'),
-        meta: { title: '景区管理', icon: 'Location' }
+        meta: { title: '场景管理', icon: 'Location' }
       },
       {
         path: 'banners',

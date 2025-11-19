@@ -10,16 +10,20 @@
     <!-- 筛选栏 -->
     <el-card class="search-card">
       <el-form :inline="true">
-        <el-form-item label="景区">
+        <el-form-item label="场景">
           <el-select 
             v-model="selectedCity" 
-            placeholder="全部景区" 
+            placeholder="全部场景" 
             clearable 
             style="width: 150px;"
             @change="loadPackages"
           >
-            <el-option label="西安" value="xian" />
-            <el-option label="上海" value="shanghai" />
+            <el-option 
+              v-for="scenic in scenicList"
+              :key="scenic._id"
+              :label="scenic.name"
+              :value="scenic._id"
+            />
           </el-select>
         </el-form-item>
         <el-form-item label="分类">
@@ -77,9 +81,9 @@
           </template>
         </el-table-column>
         
-        <el-table-column prop="cityId" label="景区" align="center">
+        <el-table-column prop="cityId" label="场景" align="center">
           <template #default="{ row }">
-            {{ row.cityId === 'xian' ? '西安' : '上海' }}
+            {{ getScenicName(row.cityId) }}
           </template>
         </el-table-column>
         
@@ -169,10 +173,14 @@
           </div>
         </el-form-item>
 
-        <el-form-item label="景区">
+        <el-form-item label="场景">
           <el-select v-model="editForm.cityId" style="width: 100%;">
-            <el-option label="西安" value="xian" />
-            <el-option label="上海" value="shanghai" />
+            <el-option 
+              v-for="scenic in scenicList"
+              :key="scenic._id"
+              :label="scenic.name"
+              :value="scenic._id"
+            />
           </el-select>
         </el-form-item>
 
@@ -239,6 +247,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getPackages, updatePackage, deletePackage } from '@/api/package'
 import { getCategoriesConfig } from '@/api/category'
+import { getScenicAreas } from '@/api/scenicArea'
 import { formatMoney, formatDate, formatNumber } from '@/utils/format'
 import PackageAIConfig from './PackageAIConfig.vue'
 import ImageUpload from '@/components/ImageUpload.vue'
@@ -250,6 +259,7 @@ const selectedCity = ref('')
 const selectedCategory = ref('')
 const selectedSort = ref('')
 const categoryOptions = ref([]) // 分类选项（从数据库读取）
+const scenicList = ref([]) // 场景列表
 
 // AI配置对话框
 const aiConfigDialogVisible = ref(false)
@@ -283,10 +293,28 @@ const loadCategories = async () => {
   }
 }
 
+// 加载场景列表
+const loadScenicList = async () => {
+  try {
+    const res = await getScenicAreas()
+    if (res.success) {
+      scenicList.value = res.data || []
+    }
+  } catch (err) {
+    console.error('加载场景列表失败:', err)
+  }
+}
+
 // 根据分类ID获取分类名称
 const getCategoryName = (categoryId) => {
   const cat = categoryOptions.value.find(c => c.id === categoryId)
   return cat ? `${cat.icon} ${cat.name}` : categoryId
+}
+
+// 根据场景ID获取场景名称
+const getScenicName = (scenicId) => {
+  const scenic = scenicList.value.find(s => s._id === scenicId)
+  return scenic ? scenic.name : scenicId
 }
 
 // 加载套系列表
@@ -433,6 +461,7 @@ const handleDelete = (row) => {
 
 onMounted(() => {
   loadCategories() // 先加载分类
+  loadScenicList() // 加载场景列表
   loadPackages()
 })
 </script>
@@ -442,4 +471,3 @@ onMounted(() => {
   margin-bottom: 20px;
 }
 </style>
-

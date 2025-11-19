@@ -140,7 +140,7 @@
         <el-card>
           <template #header>
             <div class="card-header">
-              <span>景区热度</span>
+              <span>场景热度</span>
             </div>
           </template>
           <div ref="scenicHeatRef" style="height: 300px;"></div>
@@ -415,7 +415,7 @@ const loadPaymentMethodDistribution = async () => {
   }
 }
 
-// 加载景区热度
+// 加载场景热度
 const loadScenicHeat = async () => {
   try {
     const res = await getScenicHeat()
@@ -449,7 +449,7 @@ const loadScenicHeat = async () => {
   })
 }
   } catch (err) {
-    console.error('加载景区热度失败:', err)
+    console.error('加载场景热度失败:', err)
   }
 }
 

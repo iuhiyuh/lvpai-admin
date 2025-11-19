@@ -35,7 +35,7 @@
         <el-table-column label="链接类型" align="center">
           <template #default="{ row }">
             <el-tag v-if="row.linkType === 'package'" type="success">套系</el-tag>
-            <el-tag v-else-if="row.linkType === 'scenic'">景区</el-tag>
+            <el-tag v-else-if="row.linkType === 'scenic'">场景</el-tag>
             <el-tag v-else-if="row.linkType === 'url'" type="warning">外部链接</el-tag>
             <el-tag v-else type="info">无链接</el-tag>
           </template>
@@ -132,7 +132,7 @@
         <el-form-item label="链接类型" prop="linkType" required>
           <el-select v-model="editDialog.form.linkType" style="width: 100%;">
             <el-option label="套系" value="package" />
-            <el-option label="景区" value="scenic" />
+            <el-option label="场景" value="scenic" />
             <el-option label="外部链接" value="url" />
             <el-option label="无链接" value="none" />
           </el-select>
@@ -249,7 +249,7 @@ const getLinkTargetPlaceholder = () => {
     case 'package':
       return '请输入套系 ID'
     case 'scenic':
-      return '请输入景区 ID'
+      return '请输入场景 ID'
     case 'url':
       return '请输入完整的 URL 地址'
     default:
@@ -262,7 +262,7 @@ const getLinkTargetHint = () => {
     case 'package':
       return '可在套系管理中查看套系 ID'
     case 'scenic':
-      return '可在景区管理中查看景区 ID'
+      return '可在场景管理中查看场景 ID'
     case 'url':
       return '例如：https://example.com'
     default:

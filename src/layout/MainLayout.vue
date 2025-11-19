@@ -75,7 +75,7 @@ const menuItems = [
   { path: '/generated-photos', title: '生成照片', icon: 'PictureFilled' },
   { path: '/packages', title: '套系管理', icon: 'Picture' },
   { path: '/categories', title: '分类管理', icon: 'CollectionTag' },
-  { path: '/scenic-areas', title: '景区管理', icon: 'Location' },
+  { path: '/scenic-areas', title: '场景管理', icon: 'Location' },
   { path: '/banners', title: 'Banner管理', icon: 'PictureRounded' },
   { path: '/coupons', title: '优惠券管理', icon: 'Ticket' },
   { path: '/price-config', title: '价格配置', icon: 'Money' },
