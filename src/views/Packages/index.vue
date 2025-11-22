@@ -2,7 +2,7 @@
   <div class="packages-page">
     <div class="page-header flex-between">
       <h2>套系管理</h2>
-      <el-button type="primary">
+      <el-button type="primary" @click="handleCreate">
         <el-icon><Plus /></el-icon> 添加套系
       </el-button>
     </div>
@@ -137,10 +137,10 @@
       @published="handleAIConfigPublished"
     />
 
-    <!-- 编辑对话框 -->
+    <!-- 编辑/新增 对话框 -->
     <el-dialog
       v-model="editDialogVisible"
-      :title="'编辑套系：' + editForm.name"
+      :title="(isCreateMode ? '添加套系' : '编辑套系：') + editForm.name"
       width="800px"
     >
       <el-form :model="editForm" label-width="100px">
@@ -185,7 +185,7 @@
         </el-form-item>
 
         <el-form-item label="分类">
-          <el-select v-model="editForm.category" style="width: 100%;">
+          <el-select v-model="editForm.categories" multiple style="width: 100%;">
             <el-option 
               v-for="cat in categoryOptions" 
               :key="cat.id"
@@ -245,7 +245,7 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getPackages, updatePackage, deletePackage } from '@/api/package'
+import { getPackages, updatePackage, deletePackage, createPackage } from '@/api/package'
 import { getCategoriesConfig } from '@/api/category'
 import { getScenicAreas } from '@/api/scenicArea'
 import { formatMoney, formatDate, formatNumber } from '@/utils/format'
@@ -267,12 +267,14 @@ const selectedPackage = ref({})
 
 // 编辑对话框
 const editDialogVisible = ref(false)
+const isCreateMode = ref(false) // 是否为新增模式
 const editForm = reactive({
   _id: '',
   name: '',
   price: 29.9,
   cityId: '',
   category: '',
+  categories: [],
   theme: '',
   photoCount: 4,
   description: '',
@@ -324,7 +326,9 @@ const loadPackages = async () => {
     const res = await getPackages({
       cityId: selectedCity.value,
       category: selectedCategory.value,
-      sort: selectedSort.value
+      sort: selectedSort.value,
+      // 后台管理需要实时数据，跳过云端缓存
+      noCache: true
     })
     if (res.success) {
       packageList.value = res.data || []
@@ -343,6 +347,27 @@ const handleView = (row) => {
   ElMessage.info('查看套系：' + row.name)
 }
 
+// 新增
+const handleCreate = () => {
+  // 重置表单为默认值
+  Object.assign(editForm, {
+    _id: '',
+    name: '',
+    price: 29.9,
+    cityId: '',
+    category: '',
+    categories: [],
+    theme: '',
+    photoCount: 4,
+    description: '',
+    coverImage: [],
+    images: []
+  })
+
+  isCreateMode.value = true
+  editDialogVisible.value = true
+}
+
 // 编辑
 const handleEdit = (row) => {
   // 填充表单
@@ -352,6 +377,7 @@ const handleEdit = (row) => {
     price: row.price || 29.9,
     cityId: row.cityId,
     category: row.category,
+    categories: row.categories || (row.category ? [row.category] : []),
     theme: row.theme,
     photoCount: row.photoCount || 4,
     description: row.description || '',
@@ -360,6 +386,7 @@ const handleEdit = (row) => {
     images: row.images || []
   })
   
+  isCreateMode.value = false
   editDialogVisible.value = true
 }
 
@@ -375,33 +402,56 @@ const handleSave = async () => {
     return
   }
 
+  if (!editForm.categories || editForm.categories.length === 0) {
+    ElMessage.warning('请选择至少一个分类')
+    return
+  }
+
   if (!editForm.coverImage || editForm.coverImage.length === 0) {
     ElMessage.warning('请上传套系封面')
     return
   }
 
-  if (!editForm.images || editForm.images.length === 0) {
+  // 过滤掉无效的图片（null、undefined、空字符串）
+  const validImages = (editForm.images || []).filter(img => img && img.trim && img.trim() !== '')
+  
+  if (validImages.length === 0) {
     ElMessage.warning('请上传套系写真图片')
     return
   }
 
-  if (editForm.images.length !== editForm.photoCount) {
-    ElMessage.warning(`套系写真图片数量应为 ${editForm.photoCount} 张`)
+  if (validImages.length !== editForm.photoCount) {
+    ElMessage.warning(`套系写真图片数量应为 ${editForm.photoCount} 张，当前为 ${validImages.length} 张`)
     return
   }
 
   saving.value = true
   try {
     // 准备保存的数据，将 coverImage 数组转为字符串
+    // 过滤掉无效的图片
+    const validImages = (editForm.images || []).filter(img => img && img.trim && img.trim() !== '')
+    const validCoverImage = (editForm.coverImage || []).filter(img => img && img.trim && img.trim() !== '')
+    
     const saveData = {
       ...editForm,
-      coverImage: editForm.coverImage[0], // 取数组第一个元素作为封面
-      images: editForm.images // 保持数组格式
+      // 主分类取第一个，兼容旧逻辑
+      category: editForm.categories[0],
+      categories: editForm.categories,
+      coverImage: validCoverImage[0] || '', // 取数组第一个有效元素作为封面
+      images: validImages // 使用过滤后的有效图片数组
     }
-    
-    const res = await updatePackage(editForm._id, saveData)
+
+    let res
+    if (isCreateMode.value) {
+      // 新增套系
+      res = await createPackage(saveData)
+    } else {
+      // 更新套系
+      res = await updatePackage(editForm._id, saveData)
+    }
+
     if (res.success) {
-      ElMessage.success('保存成功')
+      ElMessage.success(isCreateMode.value ? '创建成功' : '保存成功')
       editDialogVisible.value = false
       loadPackages() // 重新加载列表
     } else {

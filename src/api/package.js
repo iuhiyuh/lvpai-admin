@@ -7,14 +7,15 @@ import { callCloudFunction } from './cloudFunction'
  * 获取套系列表
  */
 export const getPackages = (params = {}) => {
-  const { category, theme, sort, page = 1, pageSize = 20, cityId } = params
+  const { category, theme, sort, page = 1, pageSize = 20, cityId, noCache = false } = params
   return callCloudFunction('getPackages', {
     category,
     theme,
     sort,
     page,
     pageSize,
-    cityId
+    cityId,
+    noCache
   })
 }
 
@@ -54,6 +55,16 @@ export const updatePackage = (packageId, packageData) => {
   return callCloudFunction('adminTools', {
     action: 'updatePackage',
     packageId,
+    packageData
+  })
+}
+
+/**
+ * 创建套系
+ */
+export const createPackage = (packageData) => {
+  return callCloudFunction('adminTools', {
+    action: 'createPackage',
     packageData
   })
 }

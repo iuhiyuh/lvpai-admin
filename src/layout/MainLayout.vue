@@ -64,9 +64,11 @@
 import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { useUserStore } from '@/store/user'
 
 const router = useRouter()
 const route = useRoute()
+const userStore = useUserStore()
 
 const menuItems = [
   { path: '/dashboard', title: '数据概览', icon: 'DataLine' },
@@ -93,6 +95,8 @@ const currentRoute = computed(() => {
 
 const handleCommand = (command) => {
   if (command === 'logout') {
+    // 清理本地登录状态（包括 token 与用户信息）
+    userStore.logout()
     ElMessage.success('退出登录成功')
     router.push('/login')
   }

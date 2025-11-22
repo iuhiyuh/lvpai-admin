@@ -64,6 +64,7 @@
             default-first-option
             placeholder="选择或输入服务商类型"
           >
+            <el-option label="方舟 Ark (volc-ark)" value="volc-ark" />
             <el-option label="硅基流动 (siliconflow)" value="siliconflow" />
             <el-option label="通义万相 (tongyi)" value="tongyi" />
             <el-option label="Stable Diffusion (stable-diffusion)" value="stable-diffusion" />
@@ -140,9 +141,51 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="默认值" width="120">
+          <el-table-column label="默认值" width="160">
             <template #default="{ row }">
-              <el-input v-model="row.defaultValue" size="small" />
+              <!-- 根据参数类型选择合适的默认值编辑控件，避免类型不匹配 -->
+              <!-- 文本 / 长文本 默认仍用输入框 -->
+              <el-input
+                v-if="row.type === 'text' || row.type === 'textarea' || !row.type"
+                v-model="row.defaultValue"
+                size="small"
+              />
+              <!-- 数字默认值 -->
+              <el-input-number
+                v-else-if="row.type === 'number'"
+                v-model="row.defaultValue"
+                size="small"
+                :min="row.min ?? 0"
+                :max="row.max ?? 9999"
+                style="width: 100%;"
+              />
+              <!-- 选择器默认值 -->
+              <el-select
+                v-else-if="row.type === 'select'"
+                v-model="row.defaultValue"
+                size="small"
+                style="width: 100%;"
+                clearable
+              >
+                <el-option
+                  v-for="(opt, idx) in row.options || []"
+                  :key="idx"
+                  :label="typeof opt === 'string' ? opt : opt.label"
+                  :value="typeof opt === 'string' ? opt : opt.value"
+                />
+              </el-select>
+              <!-- 开关类型默认值：使用 ElSwitch，避免传 boolean 给 ElInput -->
+              <el-switch
+                v-else-if="row.type === 'switch'"
+                v-model="row.defaultValue"
+                size="small"
+              />
+              <!-- 其他类型兜底为输入框（转成字符串） -->
+              <el-input
+                v-else
+                v-model="row.defaultValue"
+                size="small"
+              />
             </template>
           </el-table-column>
 
@@ -358,6 +401,7 @@ const getProviderType = (provider) => {
   const types = {
     siliconflow: 'primary',
     tongyi: 'success',
+    'volc-ark': 'success',
     'stable-diffusion': 'primary',
     midjourney: 'warning',
     controlnet: 'danger',
@@ -395,6 +439,21 @@ const handleEdit = (row) => {
 const handleProviderChange = (provider) => {
   // 根据不同服务商预填充默认参数
   const presets = {
+    'volc-ark': {
+      endpoint: 'https://ark.cn-beijing.volces.com/api/v3/images/generations',
+      authType: 'bearer',
+      parameters: [
+        { key: 'model', label: '模型', type: 'text', required: true, defaultValue: 'doubao-seedream-4-0-250828', description: '方舟模型名称，例如 doubao-seedream-4-0-250828' },
+        { key: 'prompt', label: '提示词', type: 'textarea', required: true, defaultValue: '', description: '图像生成提示词，支持根据套系主题配置变量' },
+        { key: 'image', label: '主图（用户照片）', type: 'image', required: true, defaultValue: '', description: '用户上传的主照片，业务层会自动使用 userPhoto 填充' },
+        { key: 'size', label: '图片尺寸', type: 'select', required: false, defaultValue: '2K', description: '方舟 size 参数，例如 2K 或具体分辨率', options: ['2K', '1024*1024 (1:1 方形)', '960*1280 (3:4 竖屏)', '1280*720 (16:9 横屏)'] },
+        { key: 'sequential_image_generation', label: '顺序生成模式', type: 'text', required: false, defaultValue: 'disabled', description: '是否开启顺序生成，默认 disabled' },
+        { key: 'watermark', label: '开启水印', type: 'switch', required: false, defaultValue: false, description: '是否开启方舟自带水印，通常关闭，使用小程序自家水印' }
+      ],
+      responseImagePath: 'data[0].url',
+      responseErrorPath: 'message',
+      timeout: 120
+    },
     siliconflow: {
       endpoint: 'https://api.siliconflow.cn/v1/images/generations',
       authType: 'bearer',

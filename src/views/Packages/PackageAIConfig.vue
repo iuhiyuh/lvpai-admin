@@ -170,6 +170,48 @@
             />
           </el-form-item>
 
+          <!-- 方舟 Ark: 按每张示例图配置提示词 -->
+          <template v-if="isVolcArkConfig && packageImageCount > 0">
+            <el-divider />
+            <el-form-item label="每张图提示词">
+              <div style="width: 100%;">
+                <div style="margin-bottom: 8px; font-size: 13px; color: #909399;">
+                  为套系中的每张示例图配置单独的提示词。生成时会使用同一张用户照片 + 对应提示词，分别调用 Ark。
+                </div>
+                <el-row :gutter="16">
+                  <el-col
+                    v-for="(img, index) in packageImages"
+                    :key="index"
+                    :span="12"
+                    style="margin-bottom: 16px;"
+                  >
+                    <el-card shadow="never" body-style="padding: 10px;">
+                      <div style="display: flex; gap: 10px;">
+                        <el-image
+                          v-if="img"
+                          :src="img"
+                          style="width: 80px; height: 80px;"
+                          fit="cover"
+                        />
+                        <div style="flex: 1;">
+                          <div style="margin-bottom: 4px; font-weight: 500;">
+                            第 {{ index + 1 }} 张图
+                          </div>
+                          <el-input
+                            v-model="aiParams.promptList[index]"
+                            type="textarea"
+                            :rows="3"
+                            placeholder="为这一张图编写专属提示词，例如：番茄主题长提示词..."
+                          />
+                        </div>
+                      </div>
+                    </el-card>
+                  </el-col>
+                </el-row>
+              </div>
+            </el-form-item>
+          </template>
+
           <el-divider />
 
           <el-form-item label="生成模式">
@@ -437,6 +479,7 @@ const currentStep = ref(0)
 const selectedConfig = ref(null)
 const currentConfigParams = ref([])
 const currentConfigName = ref('')
+const currentConfigProvider = ref('')
 const generateMode = ref('single')
 const generateCount = ref(4)
 const generating = ref(false)
@@ -470,6 +513,40 @@ const publishOptions = reactive({
   enableImmediately: true,
   notifyUsers: false
 })
+
+// 当前是否为 Ark 配置
+const isVolcArkConfig = computed(() => currentConfigProvider.value === 'volc-ark')
+
+// 套系示例图及数量（转换为显示URL）
+const packageImages = ref([])
+
+// 加载并转换套系图片URL
+const loadPackageImages = async () => {
+  if (!Array.isArray(props.packageInfo.images) || props.packageInfo.images.length === 0) {
+    packageImages.value = []
+    return
+  }
+  
+  try {
+    // 导入图片URL管理工具
+    const { getDisplayURLs } = await import('@/utils/imageUrlManager')
+    
+    // 批量转换为显示URL
+    const displayURLs = await getDisplayURLs(props.packageInfo.images)
+    packageImages.value = displayURLs
+  } catch (err) {
+    console.error('转换套系图片URL失败:', err)
+    // 降级：直接使用原始值
+    packageImages.value = props.packageInfo.images
+  }
+}
+
+// 监听 packageInfo.images 变化
+watch(() => props.packageInfo.images, () => {
+  loadPackageImages()
+}, { immediate: true, deep: true })
+
+const packageImageCount = computed(() => packageImages.value.length)
 
 const canNext = computed(() => {
   if (currentStep.value === 0) return selectedConfig.value !== null
@@ -539,6 +616,7 @@ const selectConfig = (config) => {
 const handleConfigSelect = (config) => {
   currentConfigParams.value = config.parameters
   currentConfigName.value = config.name
+  currentConfigProvider.value = config.provider
   
   console.log('选择AI配置:', config.name, 'ID:', config.id)
   
@@ -551,6 +629,19 @@ const handleConfigSelect = (config) => {
       aiParams[param.key] = param.defaultValue
     }
   })
+
+  // 如果是 Ark 配置，初始化每张图的 promptList
+  if (currentConfigProvider.value === 'volc-ark') {
+    const count = packageImageCount.value
+    if (!Array.isArray(aiParams.promptList)) {
+      aiParams.promptList = []
+    }
+    for (let i = 0; i < count; i++) {
+      if (aiParams.promptList[i] === undefined || aiParams.promptList[i] === null) {
+        aiParams.promptList[i] = ''
+      }
+    }
+  }
 }
 
 const insertVariable = (key, variable) => {
@@ -991,6 +1082,11 @@ const doPublish = async () => {
       }
     })
     
+    // 如果配置了 per-image 提示词列表（例如 Ark），一并写入 parameters.promptList
+    if (Array.isArray(aiParams.promptList) && aiParams.promptList.length > 0) {
+      cleanedParams.promptList = [...aiParams.promptList]
+    }
+    
     // 构建AI配置数据（匹配后端期望的字段名）
     const aiConfig = {
       aiConfigId: selectedConfig.value,    // 后端期望 aiConfigId
@@ -1064,6 +1160,7 @@ watch(visible, async (val) => {
     testResults.value = []
     currentConfigParams.value = []
     currentConfigName.value = ''
+    currentConfigProvider.value = ''
     
     // 重置测试参数
     Object.assign(testParams, {
