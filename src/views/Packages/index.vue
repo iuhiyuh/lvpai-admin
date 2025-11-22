@@ -67,10 +67,18 @@
           <template #default="{ row }">
             <div style="display: flex; align-items: center; gap: 12px;">
               <el-image
-                :src="row.coverImage"
+                :src="row.displayCoverImage || row.coverImage"
                 style="width: 80px; height: 100px; border-radius: 8px;"
                 fit="cover"
-              />
+                :error-icon="true"
+                @error="() => handleImageError(row)"
+              >
+                <template #error>
+                  <div style="width: 80px; height: 100px; display: flex; align-items: center; justify-content: center; background-color: #f5f5f5; border-radius: 8px; color: #909399; font-size: 12px;">
+                    加载失败
+                  </div>
+                </template>
+              </el-image>
               <div>
                 <div style="font-weight: bold;">{{ row.name }}</div>
                 <div style="font-size: 12px; color: #909399; margin-top: 4px;">
@@ -136,6 +144,93 @@
       :package-info="selectedPackage"
       @published="handleAIConfigPublished"
     />
+
+    <!-- 套系详情对话框 -->
+    <el-dialog v-model="detailDialog.visible" title="套系详情" width="800px">
+      <div v-if="detailDialog.data" style="display: flex; flex-direction: column; gap: 20px;">
+        <!-- 封面图片 -->
+        <div style="text-align: center;">
+          <el-image
+            :src="detailDialog.data.displayCoverImage || detailDialog.data.coverImage"
+            style="max-width: 100%; max-height: 400px; border-radius: 8px;"
+            fit="contain"
+            :error-icon="true"
+          >
+            <template #error>
+              <div style="width: 100%; height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #f5f5f5; border-radius: 8px; color: #909399;">
+                <div style="font-size: 48px; margin-bottom: 8px;">📷</div>
+                <div style="font-size: 14px;">加载失败</div>
+              </div>
+            </template>
+          </el-image>
+        </div>
+
+        <!-- 基本信息 -->
+        <el-descriptions :column="2" border>
+          <el-descriptions-item label="套系名称" :span="2">
+            <span style="font-weight: bold; font-size: 18px;">{{ detailDialog.data.name }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="价格">
+            <span style="font-weight: bold; color: #f56c6c; font-size: 16px;">{{ formatMoney(detailDialog.data.price) }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="照片数量">
+            {{ detailDialog.data.photoCount || 0 }} 张
+          </el-descriptions-item>
+          <el-descriptions-item label="场景">
+            {{ getScenicName(detailDialog.data.cityId) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="主题">
+            {{ detailDialog.data.theme || '-' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="分类" :span="2">
+            <el-tag v-for="catId in (detailDialog.data.categories || [detailDialog.data.category].filter(Boolean))" :key="catId" style="margin-right: 8px;">
+              {{ getCategoryName(catId) }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="使用次数">
+            {{ formatNumber(detailDialog.data.usageCount || 0) }} 次
+          </el-descriptions-item>
+          <el-descriptions-item label="创建时间">
+            {{ formatDate(detailDialog.data.createTime) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="套系描述" :span="2">
+            <div style="white-space: pre-wrap; line-height: 1.6;">{{ detailDialog.data.description || '暂无描述' }}</div>
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <!-- 套系写真图片 -->
+        <div v-if="detailDialog.data.images && detailDialog.data.images.length > 0">
+          <div style="font-weight: bold; margin-bottom: 12px; font-size: 16px;">套系写真 ({{ detailDialog.data.images.length }} 张)</div>
+          <el-row :gutter="12">
+            <el-col 
+              v-for="(image, index) in detailDialog.data.displayImages || detailDialog.data.images" 
+              :key="index" 
+              :span="6"
+              style="margin-bottom: 12px;"
+            >
+              <el-image
+                :src="image"
+                style="width: 100%; height: 150px; border-radius: 8px;"
+                fit="cover"
+                :preview-src-list="detailDialog.data.displayImages || detailDialog.data.images"
+                :initial-index="index"
+                :error-icon="true"
+              >
+                <template #error>
+                  <div style="width: 100%; height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #f5f5f5; border-radius: 8px; color: #909399;">
+                    <div style="font-size: 32px; margin-bottom: 4px;">📷</div>
+                    <div style="font-size: 12px;">加载失败</div>
+                  </div>
+                </template>
+              </el-image>
+            </el-col>
+          </el-row>
+        </div>
+        <div v-else style="text-align: center; padding: 40px; color: #909399;">
+          暂无套系写真图片
+        </div>
+      </div>
+    </el-dialog>
 
     <!-- 编辑/新增 对话框 -->
     <el-dialog
@@ -249,6 +344,7 @@ import { getPackages, updatePackage, deletePackage, createPackage } from '@/api/
 import { getCategoriesConfig } from '@/api/category'
 import { getScenicAreas } from '@/api/scenicArea'
 import { formatMoney, formatDate, formatNumber } from '@/utils/format'
+import { getDisplayURL, getDisplayURLs } from '@/utils/imageUrlManager'
 import PackageAIConfig from './PackageAIConfig.vue'
 import ImageUpload from '@/components/ImageUpload.vue'
 
@@ -264,6 +360,12 @@ const scenicList = ref([]) // 场景列表
 // AI配置对话框
 const aiConfigDialogVisible = ref(false)
 const selectedPackage = ref({})
+
+// 详情对话框
+const detailDialog = reactive({
+  visible: false,
+  data: null
+})
 
 // 编辑对话框
 const editDialogVisible = ref(false)
@@ -331,7 +433,21 @@ const loadPackages = async () => {
       noCache: true
     })
     if (res.success) {
-      packageList.value = res.data || []
+      const packages = res.data || []
+      
+      // 转换封面图片URL（从 cloud:// fileID 转为临时URL）
+      for (const pkg of packages) {
+        if (pkg.coverImage) {
+          try {
+            pkg.displayCoverImage = await getDisplayURL(pkg.coverImage)
+          } catch (err) {
+            console.error('转换封面图片URL失败:', err)
+            pkg.displayCoverImage = pkg.coverImage // 降级处理
+          }
+        }
+      }
+      
+      packageList.value = packages
     } else {
       ElMessage.error(res.message || '加载失败')
     }
@@ -343,8 +459,37 @@ const loadPackages = async () => {
 }
 
 // 查看
-const handleView = (row) => {
-  ElMessage.info('查看套系：' + row.name)
+const handleView = async (row) => {
+  try {
+    // 准备详情数据
+    const detailData = { ...row }
+    
+    // 转换封面图片URL
+    if (detailData.coverImage) {
+      try {
+        detailData.displayCoverImage = await getDisplayURL(detailData.coverImage)
+      } catch (err) {
+        console.error('转换封面图片URL失败:', err)
+        detailData.displayCoverImage = detailData.coverImage
+      }
+    }
+    
+    // 转换套系写真图片URL
+    if (detailData.images && detailData.images.length > 0) {
+      try {
+        detailData.displayImages = await getDisplayURLs(detailData.images)
+      } catch (err) {
+        console.error('转换套系写真图片URL失败:', err)
+        detailData.displayImages = detailData.images
+      }
+    }
+    
+    detailDialog.data = detailData
+    detailDialog.visible = true
+  } catch (err) {
+    console.error('加载套系详情失败:', err)
+    ElMessage.error('加载套系详情失败')
+  }
 }
 
 // 新增
@@ -507,6 +652,23 @@ const handleDelete = (row) => {
   }).catch(() => {
     // 取消删除
   })
+}
+
+// 处理图片加载错误（URL过期时重新获取）
+const handleImageError = async (row) => {
+  if (!row.coverImage) return
+  
+  // 如果是 cloud:// fileID，重新获取临时URL
+  if (row.coverImage.startsWith('cloud://')) {
+    try {
+      console.log('🔄 图片URL可能已过期，重新获取临时URL:', row.name)
+      // 重新获取URL（getDisplayURL 会自动检查缓存是否过期）
+      row.displayCoverImage = await getDisplayURL(row.coverImage)
+      console.log('✅ 临时URL重新获取成功')
+    } catch (err) {
+      console.error('重新获取图片URL失败:', err)
+    }
+  }
 }
 
 onMounted(() => {

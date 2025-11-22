@@ -13,11 +13,19 @@
         <el-table-column label="预览" width="200">
           <template #default="{ row }">
             <el-image
-              :src="row.image"
+              :src="row.displayImage || row.image"
               style="width: 180px; height: 96px; border-radius: 4px;"
               fit="cover"
-              :preview-src-list="[row.image]"
-            />
+              :preview-src-list="[row.displayImage || row.image]"
+              :error-icon="true"
+              @error="() => handleImageError(row)"
+            >
+              <template #error>
+                <div style="width: 180px; height: 96px; display: flex; align-items: center; justify-content: center; background-color: #f5f5f5; border-radius: 4px; color: #909399; font-size: 12px;">
+                  加载失败
+                </div>
+              </template>
+            </el-image>
           </template>
         </el-table-column>
         
@@ -208,6 +216,7 @@ import {
   updateBannerSort
 } from '@/api/banner'
 import { formatDate } from '@/utils/format'
+import { getDisplayURL } from '@/utils/imageUrlManager'
 import ImageUpload from '@/components/ImageUpload.vue'
 
 const loading = ref(false)
@@ -276,7 +285,21 @@ const loadBanners = async () => {
   try {
     const res = await getAllBanners(pagination.page, pagination.pageSize)
     if (res.success && res.data) {
-      bannerList.value = res.data.banners || []
+      const banners = res.data.banners || []
+      
+      // 转换图片URL（从 cloud:// fileID 转为临时URL）
+      for (const banner of banners) {
+        if (banner.image) {
+          try {
+            banner.displayImage = await getDisplayURL(banner.image)
+          } catch (err) {
+            console.error('转换Banner图片URL失败:', err)
+            banner.displayImage = banner.image // 降级处理
+          }
+        }
+      }
+      
+      bannerList.value = banners
       pagination.total = res.data.total || 0
     } else {
       ElMessage.error(res.message || '加载失败')
@@ -457,6 +480,23 @@ const handleSizeChange = () => {
 
 const handlePageChange = () => {
   loadBanners()
+}
+
+// 处理图片加载错误（URL过期时重新获取）
+const handleImageError = async (row) => {
+  if (!row.image) return
+  
+  // 如果是 cloud:// fileID，重新获取临时URL
+  if (row.image.startsWith('cloud://')) {
+    try {
+      console.log('🔄 Banner图片URL可能已过期，重新获取临时URL:', row.title)
+      // 重新获取URL（getDisplayURL 会自动检查缓存是否过期）
+      row.displayImage = await getDisplayURL(row.image)
+      console.log('✅ 临时URL重新获取成功')
+    } catch (err) {
+      console.error('重新获取图片URL失败:', err)
+    }
+  }
 }
 
 onMounted(() => {

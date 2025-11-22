@@ -34,11 +34,24 @@
           <div class="photo-item">
             <div class="photo-wrapper">
               <el-image
-                :src="item.photos[0]"
+                v-if="item.photos && item.photos.length > 0"
+                :src="item.displayPhotos?.[0] || item.photos[0]"
                 fit="cover"
                 style="width: 100%; height: 300px;"
-                :preview-src-list="item.photos"
-              />
+                :preview-src-list="item.displayPhotos || item.photos"
+                :error-icon="true"
+              >
+                <template #error>
+                  <div style="width: 100%; height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #f5f5f5; color: #909399;">
+                    <div style="font-size: 48px; margin-bottom: 8px;">📷</div>
+                    <div style="font-size: 14px;">加载失败</div>
+                  </div>
+                </template>
+              </el-image>
+              <div v-else style="width: 100%; height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #f5f5f5; color: #909399;">
+                <div style="font-size: 48px; margin-bottom: 8px;">📷</div>
+                <div style="font-size: 14px;">暂无照片</div>
+              </div>
               <div class="photo-overlay">
                 <el-button size="small" @click="handleView(item)">查看</el-button>
                 <el-button size="small" type="danger" @click="handleDelete(item)">删除</el-button>
@@ -85,11 +98,27 @@
     <el-dialog v-model="detailDialog.visible" title="照片详情" width="900px">
       <el-row :gutter="20">
         <el-col :span="12">
-          <el-carousel height="500px" v-if="detailDialog.data">
-            <el-carousel-item v-for="(photo, index) in detailDialog.data.photos" :key="index">
-              <el-image :src="photo" fit="contain" style="width: 100%; height: 100%;" />
+          <el-carousel height="500px" v-if="detailDialog.data && detailDialog.data.photos && detailDialog.data.photos.length > 0">
+            <el-carousel-item v-for="(photo, index) in (detailDialog.data.displayPhotos || detailDialog.data.photos)" :key="index">
+              <el-image 
+                :src="photo" 
+                fit="contain" 
+                style="width: 100%; height: 100%;"
+                :error-icon="true"
+              >
+                <template #error>
+                  <div style="width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #f5f5f5; color: #909399;">
+                    <div style="font-size: 48px; margin-bottom: 8px;">📷</div>
+                    <div style="font-size: 14px;">加载失败</div>
+                  </div>
+                </template>
+              </el-image>
             </el-carousel-item>
           </el-carousel>
+          <div v-else style="width: 100%; height: 500px; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #f5f5f5; color: #909399;">
+            <div style="font-size: 48px; margin-bottom: 8px;">📷</div>
+            <div style="font-size: 14px;">暂无照片</div>
+          </div>
         </el-col>
         
         <el-col :span="12" v-if="detailDialog.data">
@@ -116,6 +145,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { formatDate } from '@/utils/format'
+import { getDisplayURLs } from '@/utils/imageUrlManager'
 import { getGeneratedPhotos, deleteGeneratedPhotos } from '@/api/statistics'
 
 const loading = ref(false)
@@ -153,7 +183,21 @@ const loadPhotos = async () => {
     )
     
     if (res.success && res.data) {
-      photoList.value = res.data.photos || []
+      const photos = res.data.photos || []
+      
+      // 转换图片URL（从 cloud:// fileID 转为临时URL）
+      for (const item of photos) {
+        if (item.photos && item.photos.length > 0) {
+          try {
+            item.displayPhotos = await getDisplayURLs(item.photos)
+          } catch (err) {
+            console.error('转换照片URL失败:', err)
+            item.displayPhotos = item.photos // 降级处理
+          }
+        }
+      }
+      
+      photoList.value = photos
       pagination.total = res.data.total || 0
     } else {
       ElMessage.error(res.message || '加载失败')
@@ -185,9 +229,25 @@ const handleRefresh = () => {
 }
 
 // 查看详情
-const handleView = (item) => {
-  detailDialog.data = item
-  detailDialog.visible = true
+const handleView = async (item) => {
+  try {
+    // 如果还没有转换过图片URL，则转换
+    if (item.photos && item.photos.length > 0 && !item.displayPhotos) {
+      try {
+        item.displayPhotos = await getDisplayURLs(item.photos)
+      } catch (err) {
+        console.error('转换照片URL失败:', err)
+        item.displayPhotos = item.photos
+      }
+    }
+    
+    detailDialog.data = item
+    detailDialog.visible = true
+  } catch (err) {
+    console.error('加载详情失败:', err)
+    detailDialog.data = item
+    detailDialog.visible = true
+  }
 }
 
 // 删除照片

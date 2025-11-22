@@ -12,7 +12,19 @@
       <el-col :span="8" v-for="area in scenicAreas" :key="area._id">
         <el-card class="scenic-card">
           <div class="scenic-cover">
-            <el-image :src="area.coverImage" fit="cover" style="width: 100%; height: 200px;" />
+            <el-image 
+              :src="area.displayCoverImage || area.coverImage" 
+              fit="cover" 
+              style="width: 100%; height: 200px;"
+              :error-icon="true"
+              @error="() => handleImageError(area)"
+            >
+              <template #error>
+                <div style="width: 100%; height: 200px; display: flex; align-items: center; justify-content: center; background-color: #f5f5f5; color: #909399; font-size: 12px;">
+                  加载失败
+                </div>
+              </template>
+            </el-image>
             <div class="scenic-tag">
               {{ area.icon }} {{ area.tag }}
             </div>
@@ -197,6 +209,7 @@ import { ref, reactive, nextTick, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getScenicAreas, createScenicArea, updateScenicArea, deleteScenicArea } from '@/api/scenicArea'
 import { formatNumber } from '@/utils/format'
+import { getDisplayURL } from '@/utils/imageUrlManager'
 import ImageUpload from '@/components/ImageUpload.vue'
 
 const scenicAreas = ref([])
@@ -236,7 +249,21 @@ const loadScenicAreas = async () => {
   try {
     const res = await getScenicAreas()
     if (res.success) {
-      scenicAreas.value = res.data || []
+      const areas = res.data || []
+      
+      // 转换封面图片URL（从 cloud:// fileID 转为临时URL）
+      for (const area of areas) {
+        if (area.coverImage) {
+          try {
+            area.displayCoverImage = await getDisplayURL(area.coverImage)
+          } catch (err) {
+            console.error('转换场景封面图片URL失败:', err)
+            area.displayCoverImage = area.coverImage // 降级处理
+          }
+        }
+      }
+      
+      scenicAreas.value = areas
     } else {
       ElMessage.error(res.message || '加载失败')
     }
@@ -358,6 +385,23 @@ const removeTheme = (theme) => {
   const index = editDialog.form.hotThemes.indexOf(theme)
   if (index > -1) {
     editDialog.form.hotThemes.splice(index, 1)
+  }
+}
+
+// 处理图片加载错误（URL过期时重新获取）
+const handleImageError = async (area) => {
+  if (!area.coverImage) return
+  
+  // 如果是 cloud:// fileID，重新获取临时URL
+  if (area.coverImage.startsWith('cloud://')) {
+    try {
+      console.log('🔄 场景封面图片URL可能已过期，重新获取临时URL:', area.name)
+      // 重新获取URL（getDisplayURL 会自动检查缓存是否过期）
+      area.displayCoverImage = await getDisplayURL(area.coverImage)
+      console.log('✅ 临时URL重新获取成功')
+    } catch (err) {
+      console.error('重新获取图片URL失败:', err)
+    }
   }
 }
 

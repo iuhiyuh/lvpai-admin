@@ -379,6 +379,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, User } from '@element-plus/icons-vue'
 import { getAllUsers, rechargeUser, updateUserVip, getUserAllRecords } from '@/api/user'
 import { formatMoney, formatDate } from '@/utils/format'
+import { getDisplayURL } from '@/utils/imageUrlManager'
 
 const loading = ref(false)
 const userList = ref([])
@@ -431,7 +432,29 @@ const loadUsers = async () => {
   try {
     const res = await getAllUsers(pagination.page, pagination.pageSize)
     if (res.success) {
-      userList.value = res.data.users || []
+      const users = res.data.users || []
+      
+      // 转换头像URL（从 cloud:// fileID 转为临时URL）
+      // 如果后端已经转换了（有 displayAvatar），则使用；否则转换 customAvatar 或 avatar
+      for (const user of users) {
+        // 如果后端已经转换了，跳过
+        if (user.displayAvatar && !user.displayAvatar.startsWith('cloud://')) {
+          continue
+        }
+        
+        // 需要转换的头像字段
+        const avatarToConvert = user.displayAvatar || user.customAvatar || user.avatar
+        if (avatarToConvert && avatarToConvert.startsWith('cloud://')) {
+          try {
+            user.displayAvatar = await getDisplayURL(avatarToConvert)
+          } catch (err) {
+            console.error('转换用户头像URL失败:', err)
+            user.displayAvatar = avatarToConvert // 降级处理
+          }
+        }
+      }
+      
+      userList.value = users
       pagination.total = res.data.total || 0
     } else {
       ElMessage.error(res.message || '加载失败')
@@ -517,20 +540,15 @@ const formatDiscountValue = (row) => {
 
 // 获取显示的头像（优先显示自定义头像）
 const getDisplayAvatar = (user) => {
-  // 优先使用云函数转换后的 displayAvatar
+  // 优先使用转换后的 displayAvatar，如果没有则使用原始头像
+  // 如果原始头像是 cloud:// 格式，会在加载时转换
   const avatar = user.displayAvatar || user.customAvatar || user.avatar || ''
-  // 调试信息：查看头像 URL
-  if (import.meta.env.DEV) {
-    console.log('用户头像信息:', {
-      openid: user.openid?.substring(0, 12),
-      nickname: getDisplayNickname(user),
-      displayAvatar: user.displayAvatar,
-      customAvatar: user.customAvatar,
-      avatar: user.avatar,
-      finalAvatar: avatar,
-      isCloudID: avatar?.startsWith('cloud://')
-    })
+  
+  // 如果仍然是 cloud:// 格式（转换失败的情况），返回空字符串让组件显示默认图标
+  if (avatar && avatar.startsWith('cloud://')) {
+    return ''
   }
+  
   return avatar
 }
 

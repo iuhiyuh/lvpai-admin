@@ -15,8 +15,14 @@ const app = cloudbase.init({
   env: CLOUD_ENV_ID
 })
 
+// 获取认证实例
+const auth = app.auth({ persistence: 'local' })
+
 // URL缓存：{ fileID: { url, expireTime } }
 const urlCache = new Map()
+
+// 登录状态缓存
+let loginPromise = null
 
 // 临时URL有效期（微信云存储的临时URL有效期为2小时）
 // 我们设置为1.5小时后过期，留出缓冲时间
@@ -48,6 +54,47 @@ export function isFileID(url) {
  */
 export function isHttpURL(url) {
   return url && (url.startsWith('http://') || url.startsWith('https://'))
+}
+
+/**
+ * 确保已登录（带缓存，避免重复登录）
+ * @returns {Promise<void>}
+ */
+async function ensureLogin() {
+  // 如果已有登录进行中的 Promise，直接返回
+  if (loginPromise) {
+    return loginPromise
+  }
+  
+  loginPromise = (async () => {
+    try {
+      // 检查是否已登录
+      const loginState = await auth.getLoginState()
+      if (loginState) {
+        console.log('✅ 已登录，无需重新登录')
+        return
+      }
+      
+      // 未登录，进行匿名登录
+      console.log('🔄 开始匿名登录...')
+      try {
+        // 优先使用新版本 SDK 的匿名登录方法
+        await auth.anonymousAuthProvider().signIn()
+        console.log('✅ 匿名登录成功（新方法）')
+      } catch (loginErr) {
+        console.warn('⚠️ 新方法登录失败，尝试旧方法:', loginErr)
+        // 降级到旧方法
+        await auth.signInAnonymously()
+        console.log('✅ 匿名登录成功（旧方法）')
+      }
+    } catch (err) {
+      console.error('❌ 匿名登录失败:', err)
+      loginPromise = null // 重置以便下次重试
+      throw new Error(`身份验证失败: ${err.message || '未知错误'}`)
+    }
+  })()
+  
+  return loginPromise
 }
 
 /**
@@ -119,12 +166,7 @@ export async function getDisplayURL(fileID) {
     console.log('🔄 获取临时URL:', fileID.substring(0, 30) + '...')
     
     // 确保已登录
-    const auth = app.auth({ persistence: 'local' })
-    let loginState = await auth.getLoginState()
-    
-    if (!loginState) {
-      await auth.signInAnonymously()
-    }
+    await ensureLogin()
     
     const result = await app.getTempFileURL({
       fileList: [fileID]
@@ -195,12 +237,7 @@ export async function getDisplayURLs(fileIDs) {
       console.log(`🔄 批量获取 ${needConvert.length} 个临时URL`)
       
       // 确保已登录
-      const auth = app.auth({ persistence: 'local' })
-      let loginState = await auth.getLoginState()
-      
-      if (!loginState) {
-        await auth.signInAnonymously()
-      }
+      await ensureLogin()
       
       const convertResult = await app.getTempFileURL({
         fileList: needConvert.map(item => item.fileID)

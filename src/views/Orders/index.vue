@@ -10,6 +10,14 @@
     <!-- 筛选栏 -->
     <el-card class="search-card">
       <el-form :inline="true">
+        <el-form-item label="订单ID">
+          <el-input 
+            v-model="searchOrderId" 
+            placeholder="输入订单ID" 
+            clearable 
+            style="width: 200px;"
+          />
+        </el-form-item>
         <el-form-item label="用户OpenID">
           <el-input 
             v-model="searchOpenid" 
@@ -81,16 +89,32 @@
           <template #default="{ row }">
             <div style="display: flex; align-items: center; gap: 10px;">
               <el-image
-                :src="row.packageImage"
+                v-if="row.packageImage"
+                :src="row.displayPackageImage || row.packageImage"
                 style="width: 50px; height: 60px; border-radius: 4px;"
                 fit="cover"
-              />
+                :error-icon="true"
+                :preview-src-list="[row.displayPackageImage || row.packageImage]"
+                @error="() => handlePackageImageError(row)"
+              >
+                <template #error>
+                  <div style="width: 50px; height: 60px; display: flex; align-items: center; justify-content: center; background-color: #f5f5f5; border-radius: 4px; font-size: 20px;">
+                    📷
+                  </div>
+                </template>
+              </el-image>
+              <div v-else style="width: 50px; height: 60px; display: flex; align-items: center; justify-content: center; background-color: #f5f5f5; border-radius: 4px; font-size: 20px;">
+                📷
+              </div>
               <div style="flex: 1; min-width: 0;">
-                <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                  {{ row.packageName }}
+                <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500;">
+                  {{ row.packageName || (row.orderType === 'instant' ? '即时生成' : '套系订单') }}
                 </div>
-                <div v-if="row.packageId" style="font-size: 12px; color: #909399; overflow: hidden; text-overflow: ellipsis;">
+                <div v-if="row.packageId && row.orderType !== 'instant'" style="font-size: 12px; color: #909399; overflow: hidden; text-overflow: ellipsis;">
                   ID: {{ row.packageId }}
+                </div>
+                <div v-else-if="row.orderType === 'instant'" style="font-size: 12px; color: #909399;">
+                  即时生成订单
                 </div>
               </div>
             </div>
@@ -221,12 +245,48 @@
           {{ formatDate(detailDialog.data.createTime) }}
         </el-descriptions-item>
         <el-descriptions-item label="用户上传照片" :span="2">
-          <el-image
-            v-if="detailDialog.data.userPhotos?.front"
-            :src="detailDialog.data.userPhotos.front"
-            style="width: 100px; height: 120px;"
-            fit="cover"
-          />
+          <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+            <!-- 正面照 -->
+            <div v-if="detailDialog.data.userPhotos?.front" style="position: relative;">
+              <div style="font-size: 12px; color: #909399; margin-bottom: 4px;">正面照</div>
+              <el-image
+                :src="detailDialog.data.displayPhotos?.front || detailDialog.data.userPhotos.front"
+                style="width: 100px; height: 120px; border-radius: 4px;"
+                fit="cover"
+                :error-icon="true"
+                :preview-src-list="[detailDialog.data.displayPhotos?.front || detailDialog.data.userPhotos.front]"
+              >
+                <template #error>
+                  <div style="width: 100px; height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #f5f5f5; border-radius: 4px; color: #909399;">
+                    <div style="font-size: 24px; margin-bottom: 4px;">📷</div>
+                    <div style="font-size: 12px;">加载失败</div>
+                  </div>
+                </template>
+              </el-image>
+            </div>
+            <!-- 侧面照 -->
+            <div v-if="detailDialog.data.userPhotos?.side" style="position: relative;">
+              <div style="font-size: 12px; color: #909399; margin-bottom: 4px;">侧面照</div>
+              <el-image
+                :src="detailDialog.data.displayPhotos?.side || detailDialog.data.userPhotos.side"
+                style="width: 100px; height: 120px; border-radius: 4px;"
+                fit="cover"
+                :error-icon="true"
+                :preview-src-list="[detailDialog.data.displayPhotos?.side || detailDialog.data.userPhotos.side]"
+              >
+                <template #error>
+                  <div style="width: 100px; height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #f5f5f5; border-radius: 4px; color: #909399;">
+                    <div style="font-size: 24px; margin-bottom: 4px;">📷</div>
+                    <div style="font-size: 12px;">加载失败</div>
+                  </div>
+                </template>
+              </el-image>
+            </div>
+            <!-- 无照片提示 -->
+            <div v-if="!detailDialog.data.userPhotos?.front && !detailDialog.data.userPhotos?.side" style="color: #909399; font-size: 14px;">
+              暂无上传照片
+            </div>
+          </div>
         </el-descriptions-item>
       </el-descriptions>
     </el-dialog>
@@ -238,10 +298,12 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getOrders, updateOrderStatus, markAsCompleted, refundOrder } from '@/api/order'
 import { formatMoney, formatDate } from '@/utils/format'
+import { getDisplayURL } from '@/utils/imageUrlManager'
 import { ORDER_STATUS, PAYMENT_STATUS, REFUND_STATUS } from '@/config'
 
 const loading = ref(false)
 const orderList = ref([])
+const searchOrderId = ref('')
 const searchOpenid = ref('')
 const selectedOrderType = ref('')
 const selectedStatus = ref('')
@@ -257,6 +319,11 @@ const loadOrders = async () => {
   loading.value = true
   try {
     const filters = {}
+    
+    // 订单ID筛选
+    if (searchOrderId.value) {
+      filters.orderId = searchOrderId.value.trim()
+    }
     
     // 用户OpenID筛选
     if (searchOpenid.value) {
@@ -280,7 +347,25 @@ const loadOrders = async () => {
     
     const res = await getOrders(filters)
     if (res.success) {
-      orderList.value = res.data || []
+      const orders = res.data || []
+      
+      // 转换套系图片URL（从 cloud:// fileID 转为临时URL）
+      // 虽然后端可能已经转换了，但为了保险起见，前端也转换一次
+      for (const order of orders) {
+        if (order.packageImage && order.packageImage.startsWith('cloud://')) {
+          try {
+            order.displayPackageImage = await getDisplayURL(order.packageImage)
+          } catch (err) {
+            console.error('转换套系图片URL失败:', err)
+            order.displayPackageImage = order.packageImage // 降级处理
+          }
+        } else if (order.packageImage) {
+          // 如果已经是URL格式，直接使用
+          order.displayPackageImage = order.packageImage
+        }
+      }
+      
+      orderList.value = orders
     } else {
       ElMessage.error(res.message || '加载失败')
     }
@@ -298,6 +383,7 @@ const handleSearch = () => {
 
 // 重置
 const handleReset = () => {
+  searchOrderId.value = ''
   searchOpenid.value = ''
   selectedOrderType.value = ''
   selectedStatus.value = ''
@@ -333,7 +419,33 @@ const copyAndSearch = (openid) => {
 
 // 查看详情
 const handleViewDetail = (row) => {
-  detailDialog.data = row
+  // 深拷贝订单数据
+  const orderData = { ...row }
+  
+  // 🆕 如果云函数已经转换了URL，使用转换后的URL；否则使用原始URL
+  if (orderData.userPhotos) {
+    const displayPhotos = {}
+    
+    // 优先使用云函数转换后的URL（_frontURL 和 _sideURL）
+    if (orderData.userPhotos._frontURL) {
+      displayPhotos.front = orderData.userPhotos._frontURL
+    } else if (orderData.userPhotos.front) {
+      displayPhotos.front = orderData.userPhotos.front
+    }
+    
+    if (orderData.userPhotos._sideURL) {
+      displayPhotos.side = orderData.userPhotos._sideURL
+    } else if (orderData.userPhotos.side) {
+      displayPhotos.side = orderData.userPhotos.side
+    }
+    
+    // 保存转换后的URL到订单数据
+    if (Object.keys(displayPhotos).length > 0) {
+      orderData.displayPhotos = displayPhotos
+    }
+  }
+  
+  detailDialog.data = orderData
   detailDialog.visible = true
 }
 
@@ -390,7 +502,7 @@ const handleRefund = (row) => {
     }
   ).then(async () => {
     try {
-      const res = await refundOrder(item._id, '管理员操作退款')
+      const res = await refundOrder(row._id, '管理员操作退款')
       if (res.success) {
         ElMessage.success(res.data?.message || '退款成功')
         loadOrders()
@@ -404,6 +516,23 @@ const handleRefund = (row) => {
   }).catch(() => {
     // 取消退款
   })
+}
+
+// 处理套系图片加载错误（URL过期时重新获取）
+const handlePackageImageError = async (row) => {
+  if (!row.packageImage) return
+  
+  // 如果是 cloud:// fileID，重新获取临时URL
+  if (row.packageImage.startsWith('cloud://')) {
+    try {
+      console.log('🔄 套系图片URL可能已过期，重新获取临时URL')
+      // 重新获取URL（getDisplayURL 会自动检查缓存是否过期）
+      row.displayPackageImage = await getDisplayURL(row.packageImage)
+      console.log('✅ 临时URL重新获取成功')
+    } catch (err) {
+      console.error('重新获取图片URL失败:', err)
+    }
+  }
 }
 
 onMounted(() => {
