@@ -172,7 +172,12 @@
             </el-button>
           </div>
           
-          <el-table :data="adminList" stripe>
+          <el-table 
+            :data="adminList" 
+            stripe
+            v-loading="adminListLoading"
+            element-loading-text="加载中..."
+          >
             <el-table-column prop="openid" label="OpenID" width="300" />
             <el-table-column prop="username" label="用户名" />
             <el-table-column prop="role" label="角色">
@@ -193,6 +198,9 @@
                 </el-button>
               </template>
             </el-table-column>
+            <template #empty>
+              <el-empty description="暂无管理员" />
+            </template>
           </el-table>
         </el-card>
       </el-tab-pane>
@@ -202,10 +210,22 @@
     <el-dialog v-model="adminDialog.visible" title="添加管理员" width="500px">
       <el-form :model="adminDialog.form" label-width="100px">
         <el-form-item label="OpenID" required>
-          <el-input v-model="adminDialog.form.openid" placeholder="请输入管理员OpenID" />
+          <el-input 
+            v-model="adminDialog.form.openid" 
+            placeholder="请输入管理员OpenID（20-50个字符）"
+            maxlength="50"
+            show-word-limit
+          />
+          <div style="font-size: 12px; color: #909399; margin-top: 4px;">
+            提示：OpenID 是微信用户的唯一标识，可通过小程序或登录日志获取
+          </div>
         </el-form-item>
         <el-form-item label="用户名">
-          <el-input v-model="adminDialog.form.username" placeholder="请输入用户名" />
+          <el-input 
+            v-model="adminDialog.form.username" 
+            placeholder="请输入用户名（可选，将从用户表自动获取）"
+            maxlength="20"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -225,7 +245,10 @@ import {
   getSystemConfig, 
   updateSystemConfig,
   clearExpiredCoupons,
-  clearDeletedOrders
+  clearDeletedOrders,
+  getAdminList,
+  addAdmin,
+  removeAdmin
 } from '@/api/settings'
 import { callCloudFunction } from '@/api/cloudFunction'
 
@@ -254,14 +277,8 @@ const aiSettings = reactive({
   quality: 'high'
 })
 
-const adminList = ref([
-  {
-    openid: 'admin_openid_001',
-    username: '超级管理员',
-    role: 'super',
-    createTime: new Date()
-  }
-])
+const adminList = ref([])
+const adminListLoading = ref(false)
 
 const adminDialog = reactive({
   visible: false,
@@ -462,41 +479,84 @@ const handleAddAdmin = () => {
 }
 
 // 确认添加管理员
-const confirmAddAdmin = () => {
+const confirmAddAdmin = async () => {
   if (!adminDialog.form.openid) {
     ElMessage.warning('请输入OpenID')
     return
   }
   
-  adminList.value.push({
-    openid: adminDialog.form.openid,
-    username: adminDialog.form.username || '管理员',
-    role: 'admin',
-    createTime: new Date()
-  })
+  // 验证 OpenID 格式
+  const openidTrimmed = adminDialog.form.openid.trim()
+  if (openidTrimmed.length < 20 || openidTrimmed.length > 50) {
+    ElMessage.warning('OpenID 格式不正确，长度应在 20-50 个字符之间')
+    return
+  }
   
-  ElMessage.success('添加成功')
-  adminDialog.visible = false
-  ElMessage.info('管理员功能需要修改云函数代码中的 ADMIN_OPENIDS 数组')
+  try {
+    const res = await addAdmin(openidTrimmed, adminDialog.form.username)
+    if (res.success) {
+      ElMessage.success('添加管理员成功')
+      adminDialog.visible = false
+      // 重新加载管理员列表
+      await loadAdminList()
+    } else {
+      ElMessage.error(res.message || '添加管理员失败')
+    }
+  } catch (err) {
+    console.error('添加管理员失败:', err)
+    ElMessage.error('添加管理员失败，请稍后重试')
+  }
 }
 
 // 删除管理员
 const handleRemoveAdmin = (row) => {
   ElMessageBox.confirm('确定要删除这个管理员吗？', '确认操作', {
     type: 'warning'
-  }).then(() => {
-    const index = adminList.value.findIndex(item => item.openid === row.openid)
-    if (index > -1) {
-      adminList.value.splice(index, 1)
+  }).then(async () => {
+    try {
+      const res = await removeAdmin(row.openid)
+      if (res.success) {
+        ElMessage.success('删除管理员成功')
+        // 重新加载管理员列表
+        await loadAdminList()
+      } else {
+        ElMessage.error(res.message || '删除管理员失败')
+      }
+    } catch (err) {
+      console.error('删除管理员失败:', err)
+      ElMessage.error('删除管理员失败，请稍后重试')
     }
-    ElMessage.success('删除成功')
-    ElMessage.info('管理员功能需要修改云函数代码中的 ADMIN_OPENIDS 数组')
   }).catch(() => {})
+}
+
+// 加载管理员列表
+const loadAdminList = async () => {
+  adminListLoading.value = true
+  try {
+    const res = await getAdminList()
+    if (res.success && res.data) {
+      adminList.value = res.data.map(admin => ({
+        ...admin,
+        createTime: admin.createTime ? new Date(admin.createTime) : null
+      }))
+    } else {
+      console.error('获取管理员列表失败:', res.message)
+      adminList.value = []
+      ElMessage.warning(res.message || '获取管理员列表失败')
+    }
+  } catch (err) {
+    console.error('加载管理员列表失败:', err)
+    adminList.value = []
+    ElMessage.error('加载管理员列表失败，请稍后重试')
+  } finally {
+    adminListLoading.value = false
+  }
 }
 
 // 初始化
 onMounted(() => {
   loadSystemConfig()
+  loadAdminList()
 })
 </script>
 

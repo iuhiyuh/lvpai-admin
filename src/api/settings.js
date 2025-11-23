@@ -40,3 +40,33 @@ export const clearDeletedOrders = () => {
   })
 }
 
+/**
+ * 获取管理员列表
+ */
+export const getAdminList = () => {
+  return callCloudFunction('adminTools', {
+    action: 'getAdminList'
+  })
+}
+
+/**
+ * 添加管理员
+ */
+export const addAdmin = (openid, username) => {
+  return callCloudFunction('adminTools', {
+    action: 'addAdmin',
+    openid,
+    username
+  })
+}
+
+/**
+ * 删除管理员
+ */
+export const removeAdmin = (openid) => {
+  return callCloudFunction('adminTools', {
+    action: 'removeAdmin',
+    openid
+  })
+}
+

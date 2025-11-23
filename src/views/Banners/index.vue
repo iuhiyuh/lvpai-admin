@@ -151,10 +151,50 @@
           label="链接目标"
           prop="linkTarget"
         >
-          <el-input
+          <!-- 套系类型：显示下拉选择框 -->
+          <el-select
+            v-if="editDialog.form.linkType === 'package'"
             v-model="editDialog.form.linkTarget"
-            :placeholder="getLinkTargetPlaceholder()"
+            placeholder="请选择套系"
+            filterable
+            style="width: 100%;"
+            :loading="loadingPackages"
+            @focus="loadPackages"
+          >
+            <el-option
+              v-for="pkg in packageList"
+              :key="pkg._id"
+              :label="`${pkg.name} (ID: ${pkg._id})`"
+              :value="pkg._id"
+            >
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <el-image
+                  :src="pkg.displayCoverImage || pkg.coverImage"
+                  style="width: 40px; height: 50px; border-radius: 4px;"
+                  fit="cover"
+                />
+                <div>
+                  <div style="font-weight: 500;">{{ pkg.name }}</div>
+                  <div style="font-size: 12px; color: #909399;">ID: {{ pkg._id }}</div>
+                </div>
+              </div>
+            </el-option>
+          </el-select>
+          
+          <!-- 场景类型：显示输入框 -->
+          <el-input
+            v-else-if="editDialog.form.linkType === 'scenic'"
+            v-model="editDialog.form.linkTarget"
+            placeholder="请输入场景 ID"
           />
+          
+          <!-- 外部链接类型：显示输入框 -->
+          <el-input
+            v-else-if="editDialog.form.linkType === 'url'"
+            v-model="editDialog.form.linkTarget"
+            placeholder="请输入完整的 URL 地址，例如：https://example.com"
+          />
+          
           <div style="font-size: 12px; color: #909399; margin-top: 4px;">
             {{ getLinkTargetHint() }}
           </div>
@@ -215,6 +255,7 @@ import {
   updateBannerStatus,
   updateBannerSort
 } from '@/api/banner'
+import { getPackages } from '@/api/package'
 import { formatDate } from '@/utils/format'
 import { getDisplayURL } from '@/utils/imageUrlManager'
 import ImageUpload from '@/components/ImageUpload.vue'
@@ -222,6 +263,8 @@ import ImageUpload from '@/components/ImageUpload.vue'
 const loading = ref(false)
 const bannerList = ref([])
 const formRef = ref(null)
+const packageList = ref([]) // 套系列表
+const loadingPackages = ref(false) // 加载套系列表状态
 
 const pagination = reactive({
   page: 1,
@@ -252,30 +295,79 @@ const formRules = {
   linkType: [{ required: true, message: '请选择链接类型', trigger: 'change' }]
 }
 
-// 获取链接目标的提示
-const getLinkTargetPlaceholder = () => {
-  switch (editDialog.form.linkType) {
-    case 'package':
-      return '请输入套系 ID'
-    case 'scenic':
-      return '请输入场景 ID'
-    case 'url':
-      return '请输入完整的 URL 地址'
-    default:
-      return ''
-  }
-}
-
 const getLinkTargetHint = () => {
   switch (editDialog.form.linkType) {
     case 'package':
-      return '可在套系管理中查看套系 ID'
+      return '从下拉列表中选择套系，或点击输入框查看所有套系'
     case 'scenic':
       return '可在场景管理中查看场景 ID'
     case 'url':
       return '例如：https://example.com'
     default:
       return ''
+  }
+}
+
+// 加载套系列表
+const loadPackages = async () => {
+  // 如果已经加载过，不再重复加载
+  if (packageList.value.length > 0) {
+    console.log('✅ 套系列表已加载，跳过重复加载')
+    return
+  }
+  
+  loadingPackages.value = true
+  console.log('🔄 开始加载套系列表...')
+  
+  try {
+    const res = await getPackages({
+      page: 1,
+      pageSize: 1000, // 获取所有套系
+      noCache: true
+    })
+    
+    console.log('📦 getPackages 返回结果:', res)
+    
+    if (res.success && res.data) {
+      // getPackages 返回的 data 直接是数组，不是 { packages: [...] }
+      const packages = Array.isArray(res.data) ? res.data : (res.data.packages || [])
+      
+      console.log('📦 解析后的套系数据:', packages.length, '个套系')
+      
+      if (packages.length === 0) {
+        ElMessage.warning('暂无套系数据，请先在套系管理中创建套系')
+        packageList.value = []
+        return
+      }
+      
+      // 转换图片URL（异步处理，不阻塞）
+      const packagesWithImages = await Promise.all(
+        packages.map(async (pkg) => {
+          if (pkg.coverImage) {
+            try {
+              pkg.displayCoverImage = await getDisplayURL(pkg.coverImage)
+            } catch (err) {
+              console.error('转换套系图片URL失败:', err)
+              pkg.displayCoverImage = pkg.coverImage
+            }
+          }
+          return pkg
+        })
+      )
+      
+      packageList.value = packagesWithImages
+      console.log('✅ 加载套系列表成功，共', packagesWithImages.length, '个套系')
+    } else {
+      console.error('❌ 加载套系列表失败:', res)
+      ElMessage.error(res.message || '加载套系列表失败，请检查网络连接')
+      packageList.value = []
+    }
+  } catch (err) {
+    console.error('❌ 加载套系列表异常:', err)
+    ElMessage.error('加载套系列表失败：' + (err.message || '未知错误'))
+    packageList.value = []
+  } finally {
+    loadingPackages.value = false
   }
 }
 
@@ -470,6 +562,8 @@ const handleDialogClose = () => {
   if (formRef.value) {
     formRef.value.resetFields()
   }
+  // 清空套系列表，下次打开时重新加载
+  packageList.value = []
 }
 
 // 分页
