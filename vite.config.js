@@ -25,9 +25,12 @@ export default defineConfig({
     }
   },
   server: {
-    port: 3000,
+    port: 80,
     open: true,
-    cors: true
+    cors: true,
+    host: '0.0.0.0', // 允许外网访问
+    // 如果需要 HTTPS（某些功能需要），取消下面的注释
+    // https: true
   },
   build: {
     outDir: 'dist',
