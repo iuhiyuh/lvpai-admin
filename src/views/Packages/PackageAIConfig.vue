@@ -674,63 +674,59 @@ const stopPolling = () => {
 
 // 轮询任务状态
 const pollTaskStatus = async (taskId) => {
-  console.log('🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄')
-  console.log('🔄  开始轮询任务状态')
-  console.log('🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄🔄')
-  console.log('任务ID:', taskId)
-  console.log('轮询间隔: 2秒')
+  const isDev = import.meta.env.DEV
+  
+  if (isDev) {
+    console.log('🔄 开始轮询任务状态，任务ID:', taskId)
+  }
   
   // 清除之前的轮询
   stopPolling()
   
   // 立即查询一次
-  console.log('⏰ 第1次查询（立即）')
   await checkTaskStatus(taskId)
   
   // 每2秒查询一次
   let pollCount = 1
   pollTimer = setInterval(async () => {
     if (isUnmounted.value) {
-      console.log('⚠️ 组件已卸载，停止轮询')
+      if (isDev) {
+        console.log('⚠️ 组件已卸载，停止轮询')
+      }
       stopPolling()
       return
     }
     pollCount++
-    console.log(`⏰ 第${pollCount}次查询`)
     await checkTaskStatus(taskId)
   }, 2000)
 }
 
 // 检查任务状态
 const checkTaskStatus = async (taskId) => {
+  const isDev = import.meta.env.DEV
+  
   try {
-    console.log('  → 查询任务:', taskId)
     const res = await getAITask(taskId)
     
     if (!res.success || !res.data) {
-      console.error('  ❌ 查询任务失败:', res.message)
+      console.error('查询任务失败:', res.message)
       return
     }
     
     const task = res.data
-    console.log('  ← 任务状态响应:')
-    console.log('     状态:', task.status)
-    console.log('     进度:', task.progress + '%')
-    console.log('     创建时间:', task.createTime)
-    if (task.startTime) console.log('     开始时间:', task.startTime)
-    if (task.endTime) console.log('     结束时间:', task.endTime)
+    
+    if (isDev) {
+      console.log('任务状态:', task.status, '进度:', task.progress + '%')
+    }
     
     taskStatus.value = task.status
     taskProgress.value = task.progress
     
     if (task.status === 'completed') {
       // 任务完成
-      console.log('========================================')
-      console.log('✅✅✅ 任务完成! ✅✅✅')
-      console.log('========================================')
-      console.log('任务ID:', taskId)
-      console.log('总耗时:', task.duration, 'ms')
-      console.log('结果:', task.result)
+      if (isDev) {
+        console.log('✅ 任务完成，任务ID:', taskId, '耗时:', task.duration, 'ms')
+      }
       
       stopPolling()
       generating.value = false
@@ -738,12 +734,12 @@ const checkTaskStatus = async (taskId) => {
       if (task.result && task.result.images) {
         testResults.value = task.result.images
         lastGenerateTime.value = task.result.duration || 0
-        console.log('生成的图片数量:', testResults.value.length)
-        console.log('图片URLs:', testResults.value)
+        if (isDev) {
+          console.log('生成的图片数量:', testResults.value.length)
+        }
         ElMessage.success(`生成成功！共${testResults.value.length}张图片，耗时${lastGenerateTime.value}秒`)
       } else {
-        console.error('❌ 结果中没有图片数据!')
-        console.error('完整结果:', JSON.stringify(task.result))
+        console.error('结果中没有图片数据:', JSON.stringify(task.result))
         ElMessage.warning('生成完成，但未找到图片数据')
         testResults.value = []
       }
