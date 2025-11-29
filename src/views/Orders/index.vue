@@ -196,6 +196,9 @@
                   <el-dropdown-item command="refund" v-if="row.paymentStatus === 'paid'" divided>
                     申请退款
                   </el-dropdown-item>
+                  <el-dropdown-item command="delete" divided style="color: #f56c6c;">
+                    <span style="color: #f56c6c;">⚠️ 永久删除</span>
+                  </el-dropdown-item>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
@@ -296,7 +299,7 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getOrders, updateOrderStatus, markAsCompleted, refundOrder } from '@/api/order'
+import { getOrders, updateOrderStatus, markAsCompleted, refundOrder, permanentlyDeleteOrder } from '@/api/order'
 import { formatMoney, formatDate } from '@/utils/format'
 import { getDisplayURL } from '@/utils/imageUrlManager'
 import { ORDER_STATUS, PAYMENT_STATUS, REFUND_STATUS } from '@/config'
@@ -457,6 +460,8 @@ const handleCommand = async (command, row) => {
     await markComplete(row._id)
   } else if (command === 'refund') {
     await handleRefund(row)
+  } else if (command === 'delete') {
+    await handleDelete(row)
   }
 }
 
@@ -516,6 +521,79 @@ const handleRefund = (row) => {
   }).catch(() => {
     // 取消退款
   })
+}
+
+// 永久删除订单（3次确认）
+const handleDelete = async (row) => {
+  const orderId = row._id
+  const orderInfo = `${row.packageName || '订单'} (${orderId.substring(0, 8)}...)`
+  
+  // 第一次确认
+  try {
+    await ElMessageBox.confirm(
+      `⚠️ 警告：您即将永久删除订单\n\n订单信息：${orderInfo}\n\n此操作不可恢复！所有订单数据将被永久删除。\n\n这是第 1 次确认，还需要 2 次确认。`,
+      '⚠️ 第一次确认 - 永久删除订单',
+      {
+        confirmButtonText: '我理解，继续',
+        cancelButtonText: '取消',
+        type: 'error',
+        dangerouslyUseHTMLString: false
+      }
+    )
+  } catch {
+    // 用户取消
+    return
+  }
+
+  // 第二次确认
+  try {
+    await ElMessageBox.confirm(
+      `⚠️ 警告：您即将永久删除订单\n\n订单ID：${orderId}\n订单信息：${orderInfo}\n\n此操作不可恢复！所有订单数据将被永久删除。\n\n这是第 2 次确认，还需要 1 次确认。`,
+      '⚠️ 第二次确认 - 永久删除订单',
+      {
+        confirmButtonText: '我理解，继续',
+        cancelButtonText: '取消',
+        type: 'error',
+        dangerouslyUseHTMLString: false
+      }
+    )
+  } catch {
+    // 用户取消
+    return
+  }
+
+  // 第三次确认（最终确认）
+  try {
+    await ElMessageBox.confirm(
+      `⚠️ 最终确认：您即将永久删除订单\n\n订单ID：${orderId}\n订单信息：${orderInfo}\n\n⚠️ 此操作不可恢复！所有订单数据将被永久删除。\n\n这是最后一次确认，点击确定后将立即删除。`,
+      '⚠️ 最终确认 - 永久删除订单',
+      {
+        confirmButtonText: '确认永久删除',
+        cancelButtonText: '取消',
+        type: 'error',
+        dangerouslyUseHTMLString: false,
+        confirmButtonClass: 'el-button--danger'
+      }
+    )
+  } catch {
+    // 用户取消
+    ElMessage.info('已取消删除操作')
+    return
+  }
+
+  // 执行删除
+  try {
+    const res = await permanentlyDeleteOrder(orderId)
+    if (res.success) {
+      ElMessage.success('订单已永久删除')
+      loadOrders()
+    } else {
+      ElMessage.error(res.message || '删除失败')
+    }
+  } catch (err) {
+    console.error('删除订单失败:', err)
+    ElMessage.error('删除失败')
+  }
 }
 
 // 处理套系图片加载错误（URL过期时重新获取）

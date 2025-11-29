@@ -84,3 +84,14 @@ export const refundOrder = (orderId, refundReason) => {
   })
 }
 
+/**
+ * 真正删除订单（物理删除，不可恢复）
+ * ⚠️ 危险操作：此操作会永久删除订单数据，无法恢复
+ */
+export const permanentlyDeleteOrder = (orderId) => {
+  return callCloudFunction('adminTools', {
+    action: 'permanentlyDeleteOrder',
+    orderId
+  })
+}
+

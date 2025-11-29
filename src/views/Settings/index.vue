@@ -155,7 +155,7 @@
                   清理过期优惠券
                 </el-button>
                 <el-button type="danger" @click="handleClearDeletedOrders">
-                  清理已删除订单
+                  清理用户软删除的订单
                 </el-button>
               </el-space>
             </div>
@@ -378,11 +378,17 @@ const handleClearExpiredCoupons = () => {
   }).catch(() => {})
 }
 
-// 清理已删除订单
+// 清理用户软删除的订单
 const handleClearDeletedOrders = () => {
-  ElMessageBox.confirm('确定要清理已删除的订单吗？此操作不可恢复！', '确认操作', {
-    type: 'error'
-  }).then(async () => {
+  ElMessageBox.confirm(
+    '此操作将永久删除所有用户在小程序端软删除的订单（userStatus 为 user_deleted 的订单）。\n\n⚠️ 注意：\n- 只清理用户软删除的订单\n- 管理员真正删除的订单已不存在，无需清理\n- 此操作不可恢复！\n\n确定要继续吗？', 
+    '清理用户软删除的订单', 
+    {
+      type: 'error',
+      confirmButtonText: '确定清理',
+      cancelButtonText: '取消'
+    }
+  ).then(async () => {
     try {
       const res = await clearDeletedOrders()
       if (res.success) {
