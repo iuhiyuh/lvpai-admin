@@ -125,13 +125,25 @@
           </template>
         </el-table-column>
         
-        <el-table-column label="操作" width="280" fixed="right">
+        <el-table-column label="操作" width="380" fixed="right">
           <template #default="{ row }">
             <el-button size="small" @click="handleView(row)">查看</el-button>
             <el-button size="small" type="primary" @click="handleEdit(row)">编辑</el-button>
             <el-button size="small" type="success" @click="handleAIConfig(row)">
               <el-icon><MagicStick /></el-icon> 配置
             </el-button>
+            <el-dropdown @command="(cmd) => handleStatsCommand(cmd, row)" trigger="click">
+              <el-button size="small" type="info">
+                统计<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="clearCache">清除缓存</el-dropdown-item>
+                  <el-dropdown-item command="updateUsage">更新使用次数</el-dropdown-item>
+                  <el-dropdown-item command="updateAndClear" divided>更新并清除缓存</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
             <el-button size="small" type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -340,7 +352,8 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getPackages, updatePackage, deletePackage, createPackage } from '@/api/package'
+import { ArrowDown, MagicStick } from '@element-plus/icons-vue'
+import { getPackages, updatePackage, deletePackage, createPackage, updatePackageStats, clearPackageCache, updatePackageUsageCount } from '@/api/package'
 import { getCategoriesConfig } from '@/api/category'
 import { getScenicAreas } from '@/api/scenicArea'
 import { formatMoney, formatDate, formatNumber } from '@/utils/format'
@@ -652,6 +665,77 @@ const handleDelete = (row) => {
   }).catch(() => {
     // 取消删除
   })
+}
+
+// 🔥 阶段3增强：处理套系统计和缓存管理命令
+const handleStatsCommand = async (command, row) => {
+  const packageId = row._id
+  const packageName = row.name
+  
+  try {
+    let res
+    let actionText = ''
+    
+    switch (command) {
+      case 'clearCache':
+        actionText = '清除缓存'
+        await ElMessageBox.confirm(
+          `确定要清除套系"${packageName}"的缓存吗？`,
+          '确认清除缓存',
+          {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            type: 'info'
+          }
+        )
+        res = await clearPackageCache(packageId)
+        break
+        
+      case 'updateUsage':
+        actionText = '更新使用次数'
+        await ElMessageBox.confirm(
+          `确定要更新套系"${packageName}"的使用次数吗？这将增加使用次数计数。`,
+          '确认更新使用次数',
+          {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            type: 'info'
+          }
+        )
+        res = await updatePackageUsageCount(packageId)
+        break
+        
+      case 'updateAndClear':
+        actionText = '更新使用次数并清除缓存'
+        await ElMessageBox.confirm(
+          `确定要更新套系"${packageName}"的使用次数并清除缓存吗？`,
+          '确认操作',
+          {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            type: 'info'
+          }
+        )
+        res = await updatePackageStats(packageId, 'updateUsageAndClearCache')
+        break
+        
+      default:
+        ElMessage.warning('未知操作')
+        return
+    }
+    
+    if (res.success) {
+      ElMessage.success(`${actionText}成功`)
+      loadPackages() // 重新加载列表以更新使用次数显示
+    } else {
+      ElMessage.error(res.message || `${actionText}失败`)
+    }
+  } catch (err) {
+    if (err !== 'cancel') {
+      console.error('操作失败:', err)
+      ElMessage.error('操作失败')
+    }
+  }
 }
 
 // 处理图片加载错误（URL过期时重新获取）

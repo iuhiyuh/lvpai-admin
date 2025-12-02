@@ -79,3 +79,29 @@ export const deletePackage = (packageId) => {
   })
 }
 
+/**
+ * 🔥 阶段3增强：更新套系统计（使用次数和缓存）
+ * @param {string} packageId - 套系ID
+ * @param {string} action - 操作类型：'updateUsageCount', 'clearCache', 'updateUsageAndClearCache'
+ */
+export const updatePackageStats = (packageId, action = 'updateUsageAndClearCache') => {
+  return callCloudFunction('packageStats', {
+    action,
+    packageId
+  })
+}
+
+/**
+ * 🔥 阶段3增强：清除套系缓存
+ */
+export const clearPackageCache = (packageId) => {
+  return updatePackageStats(packageId, 'clearCache')
+}
+
+/**
+ * 🔥 阶段3增强：更新套系使用次数
+ */
+export const updatePackageUsageCount = (packageId) => {
+  return updatePackageStats(packageId, 'updateUsageCount')
+}
+
