@@ -49,7 +49,7 @@ export const getPackageRank = () => {
 }
 
 /**
- * 获取景区热度
+ * 获取场景热度
  */
 export const getScenicHeat = () => {
   return callCloudFunction('adminStatistics', {
