@@ -2,9 +2,14 @@
   <div class="users-page">
     <div class="page-header flex-between">
       <h2>用户管理</h2>
-      <el-button type="primary" @click="handleRefresh">
-        <el-icon><Refresh /></el-icon> 刷新
-      </el-button>
+      <div style="display: flex; gap: 10px;">
+        <el-button type="success" @click="handleQuickRecharge()">
+          <el-icon><User /></el-icon> 快速分配余额
+        </el-button>
+        <el-button type="primary" @click="handleRefresh">
+          <el-icon><Refresh /></el-icon> 刷新
+        </el-button>
+      </div>
     </div>
 
     <!-- 搜索栏 -->
@@ -102,10 +107,11 @@
           </template>
         </el-table-column>
         
-        <el-table-column label="操作" width="320" fixed="right">
+        <el-table-column label="操作" width="380" fixed="right">
           <template #default="{ row }">
             <el-button size="small" @click="handleViewDetail(row)">简介</el-button>
             <el-button size="small" type="info" @click="handleViewAllRecords(row)">所有记录</el-button>
+            <el-button size="small" type="success" @click="handleQuickRecharge(row)">分配余额</el-button>
             <el-button size="small" type="primary" @click="handleRecharge(row)">充值</el-button>
             <el-button size="small" type="warning" @click="handleSetVip(row)">VIP</el-button>
           </template>
@@ -156,6 +162,112 @@
         <el-button @click="rechargeDialog.visible = false">取消</el-button>
         <el-button type="primary" @click="confirmRecharge" :loading="rechargeDialog.loading">
           确认充值
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 快速分配余额对话框 -->
+    <el-dialog v-model="quickRechargeDialog.visible" title="快速分配余额（测试用）" width="600px">
+      <el-form :model="quickRechargeDialog.form" label-width="100px">
+        <el-form-item label="选择用户" required>
+          <el-select
+            v-model="quickRechargeDialog.form.openid"
+            placeholder="请选择用户（可搜索昵称或OpenID）"
+            filterable
+            remote
+            :remote-method="searchUsers"
+            :loading="quickRechargeDialog.userSearchLoading"
+            style="width: 100%;"
+            @change="handleUserSelect"
+          >
+            <template #empty>
+              <div style="padding: 10px; text-align: center; color: #909399;">
+                暂无用户数据
+              </div>
+            </template>
+            <el-option
+              v-for="user in quickRechargeDialog.userOptions"
+              :key="user.openid"
+              :label="getDisplayNickname(user)"
+              :value="user.openid"
+            >
+              <div style="display: flex; align-items: center; gap: 10px; padding: 4px 0;">
+                <el-avatar :size="32" :src="getDisplayAvatar(user)">
+                  <template v-if="!getDisplayAvatar(user)">
+                    <el-icon><User /></el-icon>
+                  </template>
+                </el-avatar>
+                <div style="flex: 1; min-width: 0;">
+                  <div style="font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                    {{ getDisplayNickname(user) }}
+                  </div>
+                  <div style="font-size: 12px; color: #909399; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: monospace;">
+                    {{ user.openid }}
+                  </div>
+                </div>
+                <div style="font-size: 12px; color: #f56c6c; font-weight: 500; white-space: nowrap;">
+                  {{ formatMoney(user.balance || 0) }}
+                </div>
+              </div>
+            </el-option>
+          </el-select>
+          <div style="margin-top: 8px; font-size: 12px; color: #909399;">
+            💡 支持搜索用户昵称或 OpenID，下拉选项显示头像、昵称、OpenID 和当前余额
+          </div>
+        </el-form-item>
+        <el-form-item label="用户昵称" v-if="quickRechargeDialog.form.openid">
+          <el-input v-model="quickRechargeDialog.form.nickname" disabled />
+        </el-form-item>
+        <el-form-item label="当前余额" v-if="quickRechargeDialog.form.openid">
+          <el-input :value="formatMoney(quickRechargeDialog.form.balance)" disabled />
+        </el-form-item>
+        <el-form-item label="快速选择">
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <el-button 
+              v-for="amount in quickRechargeDialog.presetAmounts" 
+              :key="amount"
+              :type="quickRechargeDialog.form.amount === amount ? 'primary' : 'default'"
+              @click="quickRechargeDialog.form.amount = amount"
+            >
+              {{ formatMoney(amount) }}
+            </el-button>
+          </div>
+        </el-form-item>
+        <el-form-item label="自定义金额">
+          <el-input-number
+            v-model="quickRechargeDialog.form.amount"
+            :min="0"
+            :precision="2"
+            :step="10"
+            style="width: 100%;"
+            placeholder="请输入金额"
+          />
+        </el-form-item>
+        <el-form-item label="分配说明">
+          <el-input
+            v-model="quickRechargeDialog.form.description"
+            type="textarea"
+            placeholder="测试分配余额"
+            :rows="2"
+          />
+        </el-form-item>
+        <el-alert
+          title="提示"
+          type="info"
+          :closable="false"
+          style="margin-top: 10px;"
+        >
+          <template #default>
+            <div style="font-size: 12px;">
+              此功能用于快速分配余额，方便测试使用。分配后余额会立即到账。
+            </div>
+          </template>
+        </el-alert>
+      </el-form>
+      <template #footer>
+        <el-button @click="quickRechargeDialog.visible = false">取消</el-button>
+        <el-button type="primary" @click="confirmQuickRecharge" :loading="quickRechargeDialog.loading">
+          确认分配
         </el-button>
       </template>
     </el-dialog>
@@ -406,6 +518,21 @@ const rechargeDialog = reactive({
   }
 })
 
+const quickRechargeDialog = reactive({
+  visible: false,
+  loading: false,
+  userSearchLoading: false,
+  userOptions: [], // 用户选项列表
+  presetAmounts: [100, 500, 1000, 5000, 10000], // 预设金额
+  form: {
+    openid: '',
+    nickname: '',
+    balance: 0,
+    amount: 100,
+    description: '测试分配余额'
+  }
+})
+
 const vipDialog = reactive({
   visible: false,
   loading: false,
@@ -550,6 +677,150 @@ const getDisplayAvatar = (user) => {
   }
   
   return avatar
+}
+
+// 快速分配余额（测试用）
+const handleQuickRecharge = async (row = null) => {
+  // 重置表单
+  quickRechargeDialog.form.openid = row ? row.openid : ''
+  quickRechargeDialog.form.nickname = row ? getDisplayNickname(row) : ''
+  quickRechargeDialog.form.balance = row ? (row.balance || 0) : 0
+  quickRechargeDialog.form.amount = 100 // 默认100元
+  quickRechargeDialog.form.description = '测试分配余额'
+  
+  // 加载用户列表供选择
+  await loadUsersForSelect()
+  
+  // 如果传入了用户，设置为选中状态
+  if (row) {
+    const selectedUser = quickRechargeDialog.userOptions.find(u => u.openid === row.openid)
+    if (!selectedUser) {
+      quickRechargeDialog.userOptions.unshift(row)
+    }
+  }
+  
+  quickRechargeDialog.visible = true
+}
+
+// 加载用户列表供下拉框选择
+const loadUsersForSelect = async () => {
+  try {
+    quickRechargeDialog.userSearchLoading = true
+    const res = await getAllUsers(1, 100) // 加载前100个用户
+    if (res.success) {
+      const users = res.data.users || []
+      
+      // 转换头像URL
+      for (const user of users) {
+        if (user.displayAvatar && !user.displayAvatar.startsWith('cloud://')) {
+          continue
+        }
+        const avatarToConvert = user.displayAvatar || user.customAvatar || user.avatar
+        if (avatarToConvert && avatarToConvert.startsWith('cloud://')) {
+          try {
+            user.displayAvatar = await getDisplayURL(avatarToConvert)
+          } catch (err) {
+            console.error('转换用户头像URL失败:', err)
+            user.displayAvatar = avatarToConvert
+          }
+        }
+      }
+      
+      quickRechargeDialog.userOptions = users
+    }
+  } catch (err) {
+    console.error('加载用户列表失败:', err)
+  } finally {
+    quickRechargeDialog.userSearchLoading = false
+  }
+}
+
+// 搜索用户（远程搜索）
+const searchUsers = async (query) => {
+  if (!query) {
+    await loadUsersForSelect()
+    return
+  }
+  
+  try {
+    quickRechargeDialog.userSearchLoading = true
+    // 这里可以根据query搜索，暂时使用全部用户列表
+    const res = await getAllUsers(1, 100)
+    if (res.success) {
+      const users = res.data.users || []
+      // 过滤匹配的用户（按昵称或openid）
+      const filtered = users.filter(user => {
+        const nickname = getDisplayNickname(user).toLowerCase()
+        const openid = (user.openid || '').toLowerCase()
+        const searchQuery = query.toLowerCase()
+        return nickname.includes(searchQuery) || openid.includes(searchQuery)
+      })
+      
+      // 转换头像URL
+      for (const user of filtered) {
+        if (user.displayAvatar && !user.displayAvatar.startsWith('cloud://')) {
+          continue
+        }
+        const avatarToConvert = user.displayAvatar || user.customAvatar || user.avatar
+        if (avatarToConvert && avatarToConvert.startsWith('cloud://')) {
+          try {
+            user.displayAvatar = await getDisplayURL(avatarToConvert)
+          } catch (err) {
+            user.displayAvatar = avatarToConvert
+          }
+        }
+      }
+      
+      quickRechargeDialog.userOptions = filtered
+    }
+  } catch (err) {
+    console.error('搜索用户失败:', err)
+  } finally {
+    quickRechargeDialog.userSearchLoading = false
+  }
+}
+
+// 用户选择变化
+const handleUserSelect = (openid) => {
+  const selectedUser = quickRechargeDialog.userOptions.find(u => u.openid === openid)
+  if (selectedUser) {
+    quickRechargeDialog.form.nickname = getDisplayNickname(selectedUser)
+    quickRechargeDialog.form.balance = selectedUser.balance || 0
+  }
+}
+
+// 确认快速分配余额
+const confirmQuickRecharge = async () => {
+  if (!quickRechargeDialog.form.openid) {
+    ElMessage.warning('请选择用户')
+    return
+  }
+  
+  if (!quickRechargeDialog.form.amount || quickRechargeDialog.form.amount <= 0) {
+    ElMessage.warning('请输入分配金额')
+    return
+  }
+  
+  quickRechargeDialog.loading = true
+  try {
+    const res = await rechargeUser(
+      quickRechargeDialog.form.openid,
+      quickRechargeDialog.form.amount,
+      quickRechargeDialog.form.description || '测试分配余额'
+    )
+    
+    if (res.success) {
+      ElMessage.success(`分配成功！已分配 ${formatMoney(quickRechargeDialog.form.amount)}，当前余额：${formatMoney(res.data.newBalance)}`)
+      quickRechargeDialog.visible = false
+      loadUsers()
+    } else {
+      ElMessage.error(res.message || '分配失败')
+    }
+  } catch (err) {
+    ElMessage.error('网络请求失败')
+  } finally {
+    quickRechargeDialog.loading = false
+  }
 }
 
 // 充值
