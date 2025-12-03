@@ -263,6 +263,7 @@
             folder="packages/covers"
             list-type="picture-card"
             tip="建议尺寸：600x800，支持 jpg/png/gif/webp 格式"
+            @change="onCoverImageChange"
           />
         </el-form-item>
 
@@ -394,8 +395,17 @@ const editForm = reactive({
   photoCount: 4,
   description: '',
   coverImage: [], // 使用数组格式以适配 ImageUpload 组件
+  coverImageMetadata: null, // P0优化：保存封面图片元数据
   images: []
 })
+
+// P0优化：处理封面图片上传后的元数据
+const onCoverImageChange = (fileIDs, metadata) => {
+  if (metadata) {
+    editForm.coverImageMetadata = metadata
+    console.log('📐 套系封面图片元数据已保存:', metadata)
+  }
+}
 
 // 加载分类选项
 const loadCategories = async () => {
@@ -519,6 +529,7 @@ const handleCreate = () => {
     photoCount: 4,
     description: '',
     coverImage: [],
+    coverImageMetadata: null, // P0优化：重置元数据
     images: []
   })
 
@@ -597,6 +608,11 @@ const handleSave = async () => {
       categories: editForm.categories,
       coverImage: validCoverImage[0] || '', // 取数组第一个有效元素作为封面
       images: validImages // 使用过滤后的有效图片数组
+    }
+    
+    // P0优化：如果有封面图片元数据，添加到保存数据中
+    if (editForm.coverImageMetadata) {
+      saveData.coverImageMetadata = editForm.coverImageMetadata
     }
 
     let res

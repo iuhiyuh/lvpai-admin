@@ -157,7 +157,7 @@ const handleUpload = async (options) => {
     // 上传到云存储（指定文件夹）
     const uploadRes = await uploadImageToCloud(file, file.name, props.folder)
     
-    if (uploadRes.success && uploadRes.data) {
+      if (uploadRes.success && uploadRes.data) {
       // ✅ 确保 fileID 存在
       if (!uploadRes.data.fileID) {
         console.error('❌ 上传响应缺少 fileID:', uploadRes.data)
@@ -173,6 +173,11 @@ const handleUpload = async (options) => {
       console.log('✅ 图片上传成功，fileID:', uploadRes.data.fileID)
       console.log('📸 临时预览URL（仅用于显示）:', uploadRes.data.tempFileURL)
       
+      // P0优化：如果有元数据，记录到 file 对象中
+      if (uploadRes.data.metadata) {
+        console.log('📐 图片元数据:', uploadRes.data.metadata)
+      }
+      
       if (onProgress) {
         onProgress({ percent: 100 })
       }
@@ -183,7 +188,9 @@ const handleUpload = async (options) => {
         fileID: uploadRes.data.fileID,      // ✅ 永久 fileID（cloud://），会保存到数据库
         url: uploadRes.data.tempFileURL,    // ⚠️ 仅用于后台预览（2小时有效），不会保存到数据库
         cloudPath: uploadRes.data.cloudPath,
-        name: file.name
+        name: file.name,
+        // P0优化：保存元数据，供 handleSuccess 使用
+        metadata: uploadRes.data.metadata || null
       })
     } else {
       throw new Error(uploadRes.message || '上传失败')
@@ -327,8 +334,16 @@ const handleSuccess = (response, file, fileList) => {
 
   console.log('✅ 图片保存 fileID（永久有效）:', uniqueFileIDs)
   console.log('📊 fileList 长度:', fileList?.length, '提取到的 fileID 数量:', uniqueFileIDs.length)
+  
+  // P0优化：提取元数据（如果有），通过 change 事件传递给父组件
+  let metadata = null
+  if (file && file.response && file.response.metadata) {
+    metadata = file.response.metadata
+    console.log('📐 提取到图片元数据:', metadata)
+  }
+  
   emit('update:modelValue', uniqueFileIDs)
-  emit('change', uniqueFileIDs)
+  emit('change', uniqueFileIDs, metadata) // 传递元数据给父组件
 }
 
 // 上传失败

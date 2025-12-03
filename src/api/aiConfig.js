@@ -109,15 +109,17 @@ export const publishPackageAIConfig = (packageId) => {
 }
 
 /**
- * 上传图片到云存储（通用方法）
+ * 上传图片到云存储并提取元数据（优化版：支持返回metadata）
  * @param {File} file - 文件对象
  * @param {string} fileName - 文件名
  * @param {string} folder - 上传目录（默认 'test-images'）
+ * @param {boolean} extractMetadata - 是否提取元数据（默认true）
  */
-export const uploadImageToCloud = async (file, fileName, folder = 'test-images') => {
+export const uploadImageToCloud = async (file, fileName, folder = 'test-images', extractMetadata = true) => {
   try {
     const cloudbase = (await import('@cloudbase/js-sdk')).default
     const { CLOUD_ENV_ID } = await import('@/config')
+    const { callCloudFunction } = await import('./cloudFunction')
     
     const app = cloudbase.init({
       env: CLOUD_ENV_ID
@@ -156,12 +158,39 @@ export const uploadImageToCloud = async (file, fileName, folder = 'test-images')
     const tempFileURL = tempUrlResult.fileList[0].tempFileURL
     console.log('临时URL:', tempFileURL)
     
+    // P0优化：提取图片元数据（宽高、宽高比）
+    let metadata = { width: 0, height: 0, aspectRatio: '' }
+    if (extractMetadata) {
+      try {
+        console.log('开始提取图片元数据...')
+        // 调用 generateThumbnail 云函数提取元数据（不生成缩略图，只提取元数据）
+        // 传入较小的尺寸，只是为了提取元数据，不会真正生成缩略图
+        const metadataResult = await callCloudFunction('generateThumbnail', {
+          fileID: uploadResult.fileID,
+          width: 100, // 小尺寸，用于快速提取元数据
+          height: 100,
+          quality: 80
+        }, true) // 静默模式
+        
+        if (metadataResult.success && metadataResult.data && metadataResult.data.metadata) {
+          metadata = metadataResult.data.metadata
+          console.log('✅ 图片元数据提取成功:', metadata)
+        } else {
+          console.warn('⚠️ 提取元数据失败，继续上传流程')
+        }
+      } catch (metaErr) {
+        console.warn('⚠️ 提取图片元数据异常（不影响上传）:', metaErr.message)
+      }
+    }
+    
     return {
       success: true,
       data: {
         fileID: uploadResult.fileID,
         tempFileURL: tempFileURL,
-        cloudPath: cloudPath
+        cloudPath: cloudPath,
+        // P0优化：返回图片元数据
+        metadata: metadata
       }
     }
   } catch (err) {

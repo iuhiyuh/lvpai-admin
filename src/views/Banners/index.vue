@@ -126,6 +126,7 @@
             :limit="1"
             folder="banners"
             tip="建议尺寸：750x400px 或相同比例"
+            @change="onImageChange"
           />
         </el-form-item>
         
@@ -281,6 +282,7 @@ const editDialog = reactive({
     title: '',
     subtitle: '',
     image: [],  // 改为数组以适配 ImageUpload 组件
+    imageMetadata: null, // P0优化：保存图片元数据
     linkType: 'package',
     linkTarget: '',
     sortOrder: 10,
@@ -288,6 +290,14 @@ const editDialog = reactive({
     timeRange: null
   }
 })
+
+// P0优化：处理图片上传后的元数据
+const onImageChange = (fileIDs, metadata) => {
+  if (metadata) {
+    editDialog.form.imageMetadata = metadata
+    console.log('📐 Banner 图片元数据已保存:', metadata)
+  }
+}
 
 const formRules = {
   title: [{ required: true, message: '请输入标题', trigger: 'blur' }],
@@ -411,6 +421,7 @@ const handleAdd = () => {
     title: '',
     subtitle: '',
     image: [],  // 改为数组
+    imageMetadata: null, // P0优化：重置元数据
     linkType: 'package',
     linkTarget: '',
     sortOrder: 10,
@@ -462,6 +473,11 @@ const handleSave = async () => {
         status: editDialog.form.status,
         startTime: editDialog.form.timeRange ? editDialog.form.timeRange[0] : null,
         endTime: editDialog.form.timeRange ? editDialog.form.timeRange[1] : null
+      }
+      
+      // P0优化：如果有图片元数据，添加到保存数据中
+      if (editDialog.form.imageMetadata) {
+        bannerData.imageMetadata = editDialog.form.imageMetadata
       }
       
       let res
