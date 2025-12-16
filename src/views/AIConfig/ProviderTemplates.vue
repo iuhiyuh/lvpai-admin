@@ -166,6 +166,10 @@
                 size="small"
                 style="width: 100%;"
                 clearable
+                filterable
+                allow-create
+                default-first-option
+                placeholder="选择或输入自定义值"
               >
                 <el-option
                   v-for="(opt, idx) in row.options || []"
@@ -301,6 +305,10 @@
             v-else-if="param.type === 'select'"
             v-model="testDialog.form[param.key]"
             style="width: 300px;"
+            filterable
+            allow-create
+            default-first-option
+            placeholder="选择或输入自定义值"
           >
             <el-option
               v-for="(opt, idx) in param.options"
@@ -444,9 +452,24 @@ const handleProviderChange = (provider) => {
       authType: 'bearer',
       parameters: [
         { key: 'model', label: '模型', type: 'text', required: true, defaultValue: 'doubao-seedream-4-0-250828', description: '方舟模型名称，例如 doubao-seedream-4-0-250828' },
-        { key: 'prompt', label: '提示词', type: 'textarea', required: true, defaultValue: '', description: '图像生成提示词，支持根据套系主题配置变量' },
+        { key: 'prompt', label: '提示词', type: 'textarea', required: true, defaultValue: '请为第一张图的宠物，穿上第二张图的衣服，背景替换为{scene}，请不要将第二张图的多余内容带入到第一张图中，比例固定为3:4。', description: '图像生成提示词，支持根据套系主题配置变量' },
         { key: 'image', label: '主图（用户照片）', type: 'image', required: true, defaultValue: '', description: '用户上传的主照片，业务层会自动使用 userPhoto 填充' },
-        { key: 'size', label: '图片尺寸', type: 'select', required: false, defaultValue: '2K', description: '方舟 size 参数，例如 2K 或具体分辨率', options: ['2K', '1024*1024 (1:1 方形)', '960*1280 (3:4 竖屏)', '1280*720 (16:9 横屏)'] },
+        { 
+          key: 'size', 
+          label: '图片尺寸', 
+          type: 'select', 
+          required: false, 
+          defaultValue: '2k', 
+          description: '方舟 size 参数，例如 2k 或具体分辨率', 
+          options: [
+            { label: '2k (自适应)', value: '2k' },
+            { label: '1024x1024 (1:1 方形)', value: '1024*1024' },
+            { label: '960x1280 (3:4 竖屏)', value: '960*1280' },
+            { label: '1280x720 (16:9 横屏)', value: '1280*720' },
+            { label: '512x768 (3:4 小图)', value: '512*768' },
+            { label: '768x512 (16:9 小图)', value: '768*512' }
+          ] 
+        },
         { key: 'sequential_image_generation', label: '顺序生成模式', type: 'text', required: false, defaultValue: 'disabled', description: '是否开启顺序生成，默认 disabled' },
         { key: 'watermark', label: '开启水印', type: 'switch', required: false, defaultValue: false, description: '是否开启方舟自带水印，通常关闭，使用小程序自家水印' }
       ],
@@ -530,7 +553,7 @@ const handleSave = async () => {
 
   try {
     let res
-  if (configDialog.isEdit) {
+    if (configDialog.isEdit) {
       res = await updateAIProvider(configDialog.form._id, configDialog.form)
     } else {
       res = await createAIProvider(configDialog.form)

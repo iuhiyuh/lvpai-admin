@@ -92,9 +92,14 @@
           <template #header>
             <div class="flex-between">
               <span>即时生成AI配置</span>
-              <el-button type="primary" @click="handleEditInstantConfig">
-                <el-icon><Edit /></el-icon> 编辑配置
-              </el-button>
+              <div>
+                <el-button @click="handleViewInstantConfig" style="margin-right: 10px;">
+                  <el-icon><View /></el-icon> 查看配置
+                </el-button>
+                <el-button type="primary" @click="handleEditInstantConfig">
+                  <el-icon><Edit /></el-icon> 编辑配置
+                </el-button>
+              </div>
             </div>
           </template>
 
@@ -178,6 +183,32 @@
       v-model="instantDialog.visible"
       @published="handleInstantPublished"
     />
+
+    <!-- 查看配置对话框 -->
+    <el-dialog
+      v-model="viewDialogVisible"
+      title="即时生成配置详情"
+      width="600px"
+    >
+      <el-descriptions :column="1" border>
+        <el-descriptions-item label="AI服务商">
+          {{ instantConfig.aiConfigName }}
+        </el-descriptions-item>
+        <el-descriptions-item label="生成数量">
+          {{ instantConfig.generateCount }} 张
+        </el-descriptions-item>
+        <el-descriptions-item label="超时时间">
+          {{ instantConfig.timeout }} 秒
+        </el-descriptions-item>
+        <el-descriptions-item label="参数配置">
+          <pre style="background: #f5f7fa; padding: 10px; border-radius: 4px; overflow: auto; max-height: 300px; white-space: pre-wrap; word-break: break-all;">{{ JSON.stringify(instantConfig.params, null, 2) }}</pre>
+        </el-descriptions-item>
+      </el-descriptions>
+      <template #footer>
+        <el-button @click="viewDialogVisible = false">关闭</el-button>
+        <el-button type="primary" @click="handleEditFromView">前往修改</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -225,6 +256,17 @@ const configDialog = ref({
 const instantDialog = ref({
   visible: false
 })
+
+const viewDialogVisible = ref(false)
+
+const handleViewInstantConfig = () => {
+  viewDialogVisible.value = true
+}
+
+const handleEditFromView = () => {
+  viewDialogVisible.value = false
+  handleEditInstantConfig()
+}
 
 const filteredPackages = computed(() => {
   if (!searchKeyword.value) return packages.value
@@ -285,7 +327,8 @@ const loadData = async () => {
         enabled: config.enabled || false,
         tested: config.tested || false,
         published: config.published || false,
-        lastTestTime: config.lastTestTime || null
+        lastTestTime: config.lastTestTime || null,
+        params: config.params || {}
       })
     }
   } catch (err) {

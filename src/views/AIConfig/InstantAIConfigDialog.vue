@@ -127,6 +127,10 @@
             v-else-if="param.type === 'select'"
             v-model="aiParams[param.key]"
             style="width: 300px;"
+            filterable
+            allow-create
+            default-first-option
+            placeholder="选择或输入自定义值"
           >
             <el-option
               v-for="(opt, idx) in param.options"
@@ -192,7 +196,19 @@
               tip="支持 jpg/png/gif/webp 格式，单个文件不超过50MB"
             />
             <div style="font-size: 12px; color: #909399; margin-top: 8px;">
-              上传一张人物照片用于测试AI生成效果（必填）
+              上传一张人物/宠物照片作为底图
+            </div>
+          </el-form-item>
+
+          <el-form-item label="测试服饰" required>
+            <ImageUpload 
+              v-model="testParams.clothingImage" 
+              :limit="1" 
+              :max-size="50"
+              tip="支持 png 格式，透明底图"
+            />
+            <div style="font-size: 12px; color: #909399; margin-top: 8px;">
+              上传一张服饰图片（透明底）
             </div>
           </el-form-item>
 
@@ -216,7 +232,14 @@
           </el-form-item>
 
           <el-form-item label="风格">
-            <el-select v-model="testParams.style" style="width: 200px;">
+            <el-select 
+              v-model="testParams.style" 
+              style="width: 200px;"
+              filterable
+              allow-create
+              default-first-option
+              placeholder="选择或输入自定义值"
+            >
               <el-option label="写实" value="写实" />
               <el-option label="动漫" value="动漫" />
               <el-option label="油画" value="油画" />
@@ -225,7 +248,14 @@
           </el-form-item>
 
           <el-form-item label="场景">
-            <el-select v-model="testParams.scene" style="width: 200px;">
+            <el-select 
+              v-model="testParams.scene" 
+              style="width: 200px;"
+              filterable
+              allow-create
+              default-first-option
+              placeholder="选择或输入自定义值"
+            >
               <el-option label="白天" value="白天" />
               <el-option label="夜晚" value="夜晚" />
               <el-option label="黄昏" value="黄昏" />
@@ -396,6 +426,7 @@ const timeout = ref(120)
 
 const testParams = ref({
   userPhoto: [],
+  clothingImage: [],
   prompt: '',
   gender: 'female',
   style: '写实',
@@ -412,8 +443,8 @@ const currentTaskId = ref('')
 
 const publishing = ref(false)
 
-// 即时生成：排除的参数列表（这些由用户在小程序中输入）
-const EXCLUDE_PARAMS = ['prompt', 'image', 'user_photo']
+// 即时生成：排除的参数列表（image user_photo 由用户输入，prompt 现在开放配置作为模板）
+const EXCLUDE_PARAMS = ['image', 'user_photo']
 
 // 过滤配置参数：即时生成只显示技术参数，不显示用户输入的参数
 const filteredConfigParams = computed(() => {
@@ -474,6 +505,33 @@ const handleConfigSelect = (config) => {
       // 如果是 image 类型且默认值是空字符串，转换为空数组
       if (param.type === 'image' && param.defaultValue === '') {
         aiParams.value[param.key] = []
+      } else if (param.type === 'select') {
+        // 对于 select 类型，需要验证 defaultValue 是否在 options 中
+        const defaultValue = param.defaultValue
+        const option = param.options?.find(opt => {
+          const optValue = typeof opt === 'string' ? opt : opt.value
+          return optValue === defaultValue
+        })
+        
+        if (option) {
+          // 找到了匹配的选项，使用纯净的 value
+          aiParams.value[param.key] = typeof option === 'string' ? option : option.value
+        } else {
+          // 没找到匹配项，可能是脏数据，尝试提取纯净值
+          console.warn(`⚠️ [handleConfigSelect] 参数 ${param.key} 的 defaultValue "${defaultValue}" 不在选项列表中，尝试清洗...`)
+          const cleanMatch = String(defaultValue).match(/^([\d\*xk]+)/i)
+          if (cleanMatch) {
+            const cleanValue = cleanMatch[1].toLowerCase().replace('x', '*')
+            console.log(`🧹 [handleConfigSelect] 清洗 ${param.key}: "${defaultValue}" -> "${cleanValue}"`)
+            aiParams.value[param.key] = cleanValue
+          } else {
+            // 提取失败，使用第一个选项的 value 作为兜底
+            const firstOption = param.options?.[0]
+            const fallbackValue = firstOption ? (typeof firstOption === 'string' ? firstOption : firstOption.value) : defaultValue
+            console.warn(`⚠️ [handleConfigSelect] 无法清洗 ${param.key}，使用第一个选项: ${fallbackValue}`)
+            aiParams.value[param.key] = fallbackValue
+          }
+        }
       } else {
         aiParams.value[param.key] = param.defaultValue
       }
@@ -511,39 +569,48 @@ const runGeneration = async () => {
 
     // 获取照片URL
     let userPhotoUrl = testParams.value.userPhoto[0]
+    let clothingImageUrl = testParams.value.clothingImage && testParams.value.clothingImage.length > 0 ? testParams.value.clothingImage[0] : ''
+    
     console.log('测试照片URL:', userPhotoUrl)
+    console.log('服饰图片URL:', clothingImageUrl)
 
     // 如果是Blob URL，先上传到云存储
+    const { uploadTestImage } = await import('@/api/aiConfig')
+    
+    // 1. 上传主图
     if (userPhotoUrl.startsWith('blob:')) {
-      console.log('========================================')
-      console.log('【前端-步骤2】上传测试图片到云存储')
-      console.log('========================================')
-      console.log('检测到Blob URL，需要上传到云存储')
-      
+      console.log('检测到主图Blob URL，需要上传...')
       ElMessage.info('正在上传测试图片...')
-      taskProgress.value = 5
-      
       try {
-        const { uploadTestImage } = await import('@/api/aiConfig')
         const response = await fetch(userPhotoUrl)
         const blob = await response.blob()
-        console.log('  ✅ Blob获取成功，大小:', (blob.size / 1024).toFixed(2), 'KB')
-        
         const file = new File([blob], 'test-photo.jpg', { type: blob.type })
         const uploadRes = await uploadTestImage(file, 'test-photo.jpg')
-        
         if (uploadRes.success && uploadRes.data) {
           userPhotoUrl = uploadRes.data.tempFileURL
-          console.log('✅ 图片上传成功:', userPhotoUrl)
-          ElMessage.success('图片上传成功')
         } else {
           throw new Error(uploadRes.message || '图片上传失败')
         }
       } catch (uploadErr) {
-        console.error('❌ 图片上传失败:', uploadErr)
-        ElMessage.error('图片上传失败: ' + uploadErr.message)
-        generating.value = false
-        return
+        throw new Error('主图上传失败: ' + uploadErr.message)
+      }
+    }
+
+    // 2. 上传服饰图
+    if (clothingImageUrl && clothingImageUrl.startsWith('blob:')) {
+      console.log('检测到服饰图Blob URL，需要上传...')
+      try {
+        const response = await fetch(clothingImageUrl)
+        const blob = await response.blob()
+        const file = new File([blob], 'test-clothing.png', { type: blob.type })
+        const uploadRes = await uploadTestImage(file, 'test-clothing.png')
+        if (uploadRes.success && uploadRes.data) {
+          clothingImageUrl = uploadRes.data.tempFileURL
+        } else {
+          throw new Error(uploadRes.message || '服饰图上传失败')
+        }
+      } catch (uploadErr) {
+        throw new Error('服饰图上传失败: ' + uploadErr.message)
       }
     }
 
@@ -581,8 +648,9 @@ const runGeneration = async () => {
     // 添加提示词（即时生成特有）
     testData.prompt = testParams.value.prompt
     
-    // 添加用户照片（用于变量替换）
+    // 添加用户照片和服饰图
     testData.userPhoto = userPhotoUrl
+    testData.clothingImage = clothingImageUrl
 
     console.log('========================================')
     console.log('【前端-步骤3】最终测试参数')
@@ -775,13 +843,21 @@ const handleNext = async () => {
       // 清理参数：只保存技术参数，排除用户输入的参数
       const cleanedParams = {}
       
+      console.log('--- Debug: Start Saving Instant Config ---')
+      console.log('Original AI Params:', JSON.parse(JSON.stringify(aiParams.value)))
+
       currentConfigParams.value.forEach(param => {
-        // 跳过用户输入的参数
+        // 对于被排除的参数（通常是动态输入的参数），写入特定的占位符
         if (EXCLUDE_PARAMS.includes(param.key)) {
+          if (param.key === 'image' || param.key === 'user_photo') {
+             cleanedParams[param.key] = '{userPhoto}'
+          }
           return
         }
         
         const value = aiParams.value[param.key]
+        console.log(`Processing param [${param.key}]:`, value, 'Type:', param.type)
+
         if (param.type === 'image') {
           // 图片类型：ImageUpload 组件返回数组
           // image字段：取第一个元素（用户照片，只能有一张）
@@ -805,6 +881,8 @@ const handleNext = async () => {
           cleanedParams[param.key] = value
         }
       })
+      
+      console.log('Cleaned Params to Save:', JSON.parse(JSON.stringify(cleanedParams)))
       
       const { callCloudFunction } = await import('@/api/cloudFunction')
       await callCloudFunction('adminTools', {
@@ -874,10 +952,14 @@ const loadExistingConfig = async () => {
       // 选中配置后，加载该配置的详细信息
       const selectedConfigInfo = aiConfigs.value.find(c => c.id === config.providerId)
       if (selectedConfigInfo) {
+        // 先初始化默认值（从 AI Provider 配置中读取，应该是干净的）
         handleConfigSelect(selectedConfigInfo)
-        // 覆盖默认值为已保存的值
+        
+        // 然后用已保存的值覆盖（但需要清洗脏数据）
         if (config.params) {
-          // 确保图片类型参数是数组
+          console.log('--- Debug: Loading Existing Config ---')
+          console.log('Saved params from DB:', JSON.parse(JSON.stringify(config.params)))
+          
           Object.keys(config.params).forEach(key => {
             // 跳过用户输入的参数
             if (EXCLUDE_PARAMS.includes(key)) {
@@ -885,17 +967,49 @@ const loadExistingConfig = async () => {
             }
             
             const param = selectedConfigInfo.parameters?.find(p => p.key === key)
+            const savedValue = config.params[key]
+            
             if (param && param.type === 'image') {
               // 如果是空字符串，转换为空数组
-              if (config.params[key] === '' || !Array.isArray(config.params[key])) {
+              if (savedValue === '' || !Array.isArray(savedValue)) {
                 aiParams.value[key] = []
               } else {
-                aiParams.value[key] = config.params[key]
+                aiParams.value[key] = savedValue
+              }
+            } else if (param && param.type === 'select') {
+              // 对于 select 类型，需要验证值是否在 options 中
+              const option = param.options?.find(opt => {
+                const optValue = typeof opt === 'string' ? opt : opt.value
+                return optValue === savedValue
+              })
+              
+              if (option) {
+                // 找到了匹配的选项，使用纯净的 value
+                const cleanValue = typeof option === 'string' ? option : option.value
+                console.log(`✅ 参数 ${key}: 找到匹配选项，使用纯净值: "${cleanValue}"`)
+                aiParams.value[key] = cleanValue
+              } else {
+                // 没找到匹配项，可能是脏数据，尝试提取纯净值
+                console.warn(`⚠️ 参数 ${key} 的值 "${savedValue}" 不在选项列表中，尝试清洗...`)
+                // 尝试从脏数据中提取纯净值（例如：从 "1024*1024 (1:1 方形)" 提取 "1024*1024"）
+                const cleanMatch = String(savedValue).match(/^([\d\*xk]+)/i)
+                if (cleanMatch) {
+                  const cleanValue = cleanMatch[1].toLowerCase().replace('x', '*')
+                  console.log(`🧹 清洗 ${key}: "${savedValue}" -> "${cleanValue}"`)
+                  aiParams.value[key] = cleanValue
+                } else {
+                  // 提取失败，使用默认值
+                  console.warn(`⚠️ 无法清洗 ${key}，使用默认值: ${param.defaultValue}`)
+                  aiParams.value[key] = param.defaultValue
+                }
               }
             } else {
-              aiParams.value[key] = config.params[key]
+              // 其他类型直接使用保存的值
+              aiParams.value[key] = savedValue
             }
           })
+          
+          console.log('Final aiParams after loading:', JSON.parse(JSON.stringify(aiParams.value)))
         }
       }
     }

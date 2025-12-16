@@ -109,6 +109,14 @@
           </el-col>
         </el-row>
 
+        <!-- 移除室内/室外类型选择，因为已改为直接在场景中管理 -->
+        <!-- <el-form-item label="类型">
+          <el-radio-group v-model="editDialog.form.type">
+            <el-radio label="indoor">室内</el-radio>
+            <el-radio label="outdoor">室外</el-radio>
+          </el-radio-group>
+        </el-form-item> -->
+
         <el-row :gutter="20">
           <el-col :span="12">
             <el-form-item label="图标">

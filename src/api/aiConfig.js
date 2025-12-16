@@ -109,7 +109,7 @@ export const publishPackageAIConfig = (packageId) => {
 }
 
 /**
- * 上传图片到云存储并提取元数据（优化版：支持返回metadata）
+ * 上传图片到云存储并提取元数据（优化版：使用云函数代理上传，避免CORS问题）
  * @param {File} file - 文件对象
  * @param {string} fileName - 文件名
  * @param {string} folder - 上传目录（默认 'test-images'）
@@ -117,21 +117,7 @@ export const publishPackageAIConfig = (packageId) => {
  */
 export const uploadImageToCloud = async (file, fileName, folder = 'test-images', extractMetadata = true) => {
   try {
-    const cloudbase = (await import('@cloudbase/js-sdk')).default
-    const { CLOUD_ENV_ID } = await import('@/config')
     const { callCloudFunction } = await import('./cloudFunction')
-    
-    const app = cloudbase.init({
-      env: CLOUD_ENV_ID
-    })
-    
-    // 确保已登录
-    const auth = app.auth({ persistence: 'local' })
-    let loginState = await auth.getLoginState()
-    
-    if (!loginState) {
-      await auth.signInAnonymously()
-    }
     
     // 生成云存储路径
     const timestamp = Date.now()
@@ -139,58 +125,74 @@ export const uploadImageToCloud = async (file, fileName, folder = 'test-images',
     const ext = fileName.split('.').pop() || 'jpg'
     const cloudPath = `${folder}/${timestamp}_${randomStr}.${ext}`
     
-    console.log('开始上传到云存储:', cloudPath)
+    console.log('开始上传到云存储 (Proxy):', cloudPath)
     console.log('文件大小:', (file.size / 1024).toFixed(2), 'KB')
     
-    // 直接上传文件（Web SDK 返回 Promise，不支持进度监听）
-    const uploadResult = await app.uploadFile({
-      cloudPath: cloudPath,
-      filePath: file
-    })
+    // 转换为 Base64
+    const fileToBase64 = (file) => {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.readAsDataURL(file);
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = error => reject(error);
+      });
+    };
     
-    console.log('上传成功:', uploadResult)
+    const base64 = await fileToBase64(file);
     
-    // 获取临时下载链接
-    const tempUrlResult = await app.getTempFileURL({
-      fileList: [uploadResult.fileID]
-    })
+    // 调用云函数上传（使用 uploadWithThumbnail 代理）
+    // 这避免了浏览器直接上传时的 CORS 问题
+    // 注意：不再使用 callCloudFunction 封装，而是直接调用 app.callFunction
+    // 因为 uploadWithThumbnail 返回格式不带 code: 0，会被 callCloudFunction 误判为失败
     
-    const tempFileURL = tempUrlResult.fileList[0].tempFileURL
-    console.log('临时URL:', tempFileURL)
-    
-    // P0优化：提取图片元数据（宽高、宽高比）
-    let metadata = { width: 0, height: 0, aspectRatio: '' }
-    if (extractMetadata) {
-      try {
-        console.log('开始提取图片元数据...')
-        // 调用 generateThumbnail 云函数提取元数据（不生成缩略图，只提取元数据）
-        // 传入较小的尺寸，只是为了提取元数据，不会真正生成缩略图
-        const metadataResult = await callCloudFunction('generateThumbnail', {
-          fileID: uploadResult.fileID,
-          width: 100, // 小尺寸，用于快速提取元数据
-          height: 100,
+    // 初始化 SDK
+    const cloudbase = (await import('@cloudbase/js-sdk')).default
+    const { CLOUD_ENV_ID } = await import('@/config')
+    const app = cloudbase.init({ env: CLOUD_ENV_ID })
+    const auth = app.auth({ persistence: 'local' })
+    if (!await auth.getLoginState()) await auth.signInAnonymously();
+
+    const uploadRes = await app.callFunction({
+      name: 'uploadWithThumbnail',
+      data: {
+        fileContent: base64,
+        cloudPath: cloudPath,
+        useBase64: true, // 标记使用 base64
+        thumbnailOptions: { // 默认不生成缩略图以加快速度，除非特别需要
+          width: 300, 
+          height: 300,
           quality: 80
-        }, true) // 静默模式
-        
-        if (metadataResult.success && metadataResult.data && metadataResult.data.metadata) {
-          metadata = metadataResult.data.metadata
-          console.log('✅ 图片元数据提取成功:', metadata)
-        } else {
-          console.warn('⚠️ 提取元数据失败，继续上传流程')
         }
-      } catch (metaErr) {
-        console.warn('⚠️ 提取图片元数据异常（不影响上传）:', metaErr.message)
       }
+    });
+    
+    // uploadWithThumbnail 返回 { result: { success: true, ... } }
+    if (!uploadRes.result || !uploadRes.result.success) {
+      throw new Error(uploadRes.result?.message || '上传失败');
+    }
+    
+    const resultData = uploadRes.result;
+    
+    // 获取临时链接 (用于前端预览)
+    let tempFileURL = '';
+    try {
+       const tempRes = await app.getTempFileURL({ fileList: [resultData.fileID] });
+       if (tempRes.fileList && tempRes.fileList[0]) {
+         tempFileURL = tempRes.fileList[0].tempFileURL;
+        }
+    } catch (e) {
+       console.warn('获取临时URL失败 (不影响上传):', e);
+       tempFileURL = resultData.fileID; // Fallback
     }
     
     return {
       success: true,
       data: {
-        fileID: uploadResult.fileID,
+        fileID: resultData.fileID,
         tempFileURL: tempFileURL,
         cloudPath: cloudPath,
         // P0优化：返回图片元数据
-        metadata: metadata
+        metadata: resultData.metadata || { width: 0, height: 0, aspectRatio: '' }
       }
     }
   } catch (err) {

@@ -52,6 +52,12 @@ const routes = [
         meta: { title: '场景管理', icon: 'Location' }
       },
       {
+        path: 'clothing-items',
+        name: 'ClothingItems',
+        component: () => import('@/views/ClothingItems/index.vue'),
+        meta: { title: '服饰管理', icon: 'Suitcase' }
+      },
+      {
         path: 'banners',
         name: 'Banners',
         component: () => import('@/views/Banners/index.vue'),
