@@ -102,6 +102,13 @@
             </el-form-item>
           </el-col>
         </el-row>
+
+        <el-form-item label="去逛逛链接">
+          <el-input
+            v-model="editDialog.form.shopLink"
+            placeholder="例如：https://item.taobao.com/xxx"
+          />
+        </el-form-item>
       </el-form>
 
       <template #footer>
@@ -134,7 +141,8 @@ const editDialog = reactive({
     imageUrlArray: [],
     imageUrl: '',
     status: 'active',
-    sortOrder: 1
+    sortOrder: 1,
+    shopLink: ''
   }
 })
 
@@ -175,7 +183,8 @@ const handleAdd = () => {
     imageUrlArray: [],
     imageUrl: '',
     status: 'active',
-    sortOrder: clothingItems.value.length + 1
+    sortOrder: clothingItems.value.length + 1,
+    shopLink: ''
   }
   editDialog.isEdit = false
   editDialog.visible = true

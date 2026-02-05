@@ -338,6 +338,13 @@
             placeholder="请输入套系描述"
           />
         </el-form-item>
+
+        <el-form-item label="去逛逛链接">
+          <el-input
+            v-model="editForm.shopLink"
+            placeholder="例如：https://item.taobao.com/xxx"
+          />
+        </el-form-item>
       </el-form>
 
       <template #footer>
@@ -396,7 +403,8 @@ const editForm = reactive({
   description: '',
   coverImage: [], // 使用数组格式以适配 ImageUpload 组件
   coverImageMetadata: null, // P0优化：保存封面图片元数据
-  images: []
+  images: [],
+  shopLink: ''
 })
 
 // P0优化：处理封面图片上传后的元数据
@@ -552,7 +560,8 @@ const handleEdit = (row) => {
     description: row.description || '',
     // coverImage 转为数组格式以适配 ImageUpload 组件
     coverImage: row.coverImage ? [row.coverImage] : [],
-    images: row.images || []
+    images: row.images || [],
+    shopLink: row.shopLink || ''
   })
   
   isCreateMode.value = false

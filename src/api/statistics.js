@@ -142,3 +142,13 @@ export const deleteGeneratedPhotos = (orderId) => {
   })
 }
 
+/**
+ * 获取「去逛逛」点击统计
+ */
+export const getShopLinkClickStats = () => {
+  return callCloudFunction('adminStatistics', {
+    action: 'getShopLinkClickStats'
+  })
+}
+
+

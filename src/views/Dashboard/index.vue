@@ -221,11 +221,47 @@
         </el-table-column>
       </el-table>
     </el-card>
+
+    <!-- 去逛逛点击统计 -->
+    <el-card style="margin-top: 20px;">
+      <template #header>
+        <div class="card-header flex-between">
+          <span>去逛逛点击统计</span>
+          <span style="font-size: 12px; color: #909399;">总点击：{{ shopLinkStats.total }}</span>
+        </div>
+      </template>
+
+      <el-row :gutter="16">
+        <el-col :span="8">
+          <h4 style="margin: 0 0 8px;">按来源</h4>
+          <el-table :data="shopLinkSourceList" size="small" border>
+            <el-table-column prop="source" label="来源" />
+            <el-table-column prop="count" label="点击数" width="80" />
+          </el-table>
+        </el-col>
+
+        <el-col :span="8">
+          <h4 style="margin: 0 0 8px;">按服饰 ID</h4>
+          <el-table :data="shopLinkClothingList" size="small" border>
+            <el-table-column prop="id" label="clothingId" />
+            <el-table-column prop="count" label="点击数" width="80" />
+          </el-table>
+        </el-col>
+
+        <el-col :span="8">
+          <h4 style="margin: 0 0 8px;">按套系 ID</h4>
+          <el-table :data="shopLinkPackageList" size="small" border>
+            <el-table-column prop="id" label="packageId" />
+            <el-table-column prop="count" label="点击数" width="80" />
+          </el-table>
+        </el-col>
+      </el-row>
+    </el-card>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { formatMoney, formatDate } from '@/utils/format'
@@ -238,7 +274,8 @@ import {
   getPackageRank,
   getScenicHeat,
   getPaymentMethodDistribution,
-  getRecentOrders
+  getRecentOrders,
+  getShopLinkClickStats
 } from '@/api/statistics'
 import { ElMessage } from 'element-plus'
 
@@ -259,6 +296,26 @@ const revenueChartRef = ref(null)
 const packageRankRef = ref(null)
 const paymentMethodRef = ref(null)
 const scenicHeatRef = ref(null)
+
+// 去逛逛点击统计
+const shopLinkStats = ref({
+  total: 0,
+  bySource: {},
+  byClothingId: {},
+  byPackageId: {}
+})
+
+const shopLinkSourceList = computed(() =>
+  Object.entries(shopLinkStats.value.bySource || {}).map(([source, count]) => ({ source, count }))
+)
+
+const shopLinkClothingList = computed(() =>
+  Object.entries(shopLinkStats.value.byClothingId || {}).map(([id, count]) => ({ id, count }))
+)
+
+const shopLinkPackageList = computed(() =>
+  Object.entries(shopLinkStats.value.byPackageId || {}).map(([id, count]) => ({ id, count }))
+)
 
 const orderPeriod = ref('week')
 const revenuePeriod = ref('week')
@@ -453,6 +510,24 @@ const loadScenicHeat = async () => {
   }
 }
 
+// 加载「去逛逛」点击统计
+const loadShopLinkClickStats = async () => {
+  try {
+    const res = await getShopLinkClickStats()
+    if (res.success && res.data) {
+      shopLinkStats.value = {
+        total: res.data.total || 0,
+        bySource: res.data.bySource || {},
+        byClothingId: res.data.byClothingId || {},
+        byPackageId: res.data.byPackageId || {}
+      }
+    }
+  } catch (err) {
+    console.error('获取去逛逛点击统计失败:', err)
+    ElMessage.warning('获取去逛逛点击统计失败')
+  }
+}
+
 // 更新订单趋势图
 const updateOrderChart = async () => {
   try {
@@ -572,6 +647,7 @@ const handleViewUser = (openid) => {
 
 onMounted(async () => {
   await loadData()
+  await loadShopLinkClickStats()
   // 性能优化：延迟初始化图表，避免阻塞首屏渲染
   requestAnimationFrame(() => {
   initCharts()
