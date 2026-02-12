@@ -25,7 +25,7 @@ export default defineConfig({
     }
   },
   server: {
-    port: 80,
+    port: 8080,
     open: true,
     cors: true,
     host: '0.0.0.0', // 允许外网访问
